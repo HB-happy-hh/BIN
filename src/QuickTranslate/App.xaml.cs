@@ -107,6 +107,7 @@ public partial class App : Application
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("打开 BIN", null, (_, _) => OpenHome());
         menu.Items.Add("设置", null, (_, _) => OpenSettings(null));
+        menu.Items.Add("创建桌面快捷方式", null, (_, _) => CreateDesktopShortcut());
         toggle = new Forms.ToolStripMenuItem("暂停划词", null, (_, _) => Toggle());
         menu.Items.Add(toggle);
         menu.Items.Add(new Forms.ToolStripSeparator());

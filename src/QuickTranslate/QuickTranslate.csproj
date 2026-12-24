@@ -8,7 +8,7 @@
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>轻译</AssemblyName>
+    <AssemblyName>BIN</AssemblyName>
     <AssemblyTitle>BIN</AssemblyTitle>
     <RootNamespace>QuickTranslate</RootNamespace>
     <Product>BIN</Product>

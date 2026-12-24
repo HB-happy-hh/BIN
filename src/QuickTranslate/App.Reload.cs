@@ -16,7 +16,7 @@ public partial class App
     private static string? LocalTools()
     {
         if (LiveXaml.LocalRoot() is not { } root || !string.Equals(Environment.ProcessPath,
-            Path.Combine(root, "dist", "轻译", "轻译.exe"), StringComparison.OrdinalIgnoreCase)) return null;
+            Path.Combine(root, "dist", "BIN", "BIN.exe"), StringComparison.OrdinalIgnoreCase)) return null;
         return Path.Combine(root, ".tools");
     }
 
