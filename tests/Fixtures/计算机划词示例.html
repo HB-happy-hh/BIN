@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>轻译 · 计算机划词示例</title>
+<style>
+*{box-sizing:border-box}body{background:#f0f5f4;color:#163638;font:15px/1.7 "Segoe UI","Microsoft YaHei UI",sans-serif;margin:0}
+main{width:min(900px,94%);margin:38px auto}small{letter-spacing:.08em;color:#00675d;font-weight:600}h1{font-size:28px;margin:8px 0}p{margin:0;color:#4f6867}
+section{margin:18px 0;padding:20px 24px;border:1px solid #d8e5e3;background:white;border-radius:14px}
+h2{font-size:16px;margin:0 0 8px;color:#007063}article{margin:12px 0;font:19px/1.6 Georgia,serif;color:#172c37}
+article::selection,span::selection{background:#bde8df}span{font-weight:bold;text-decoration:underline;text-decoration-color:#5ca79a;text-underline-offset:4px}
+details{font-size:14px;color:#486667;margin-top:12px}summary{cursor:pointer;color:#00675d}footer{color:#506b6b;font-size:13px}
+</style></head>
+<body><main>
+<small>轻译 0.3　 /　 本地示例</small>
+<h1>同一个词，在不同句子里怎么译？</h1>
+<p>打开轻译，确认主窗口底部已勾选「结合所在句辨义」。在 Chrome 中双击下面的加下划线单词，再点绿色「译」。也可以选中整句比较。</p>
+<section><h2>01　编译器与日常报名</h2>
+<article lang="en">The compiler stores the counter in a <span>register</span>.</article>
+<article lang="en">Please <span>register</span> for the conference by Friday.</article>
+<details><summary>核对词义</summary>第一句指寄存器。第二句指注册、报名。</details></section>
+<section><h2>02　Java 并发与硬件</h2>
+<article lang="en">The Java thread releases the <span>monitor</span> before it waits.</article>
+<article lang="en">Connect the HDMI cable to the <span>monitor</span>.</article>
+<details><summary>核对词义</summary>前者是 Java 的监视器，后者是显示器。</details></section>
+<section><h2>03　大语言模型与身份认证</h2>
+<article lang="en">The tokenizer splits a word into more than one <span>token</span>.</article>
+<article lang="en">The client must refresh its authentication <span>token</span>.</article>
+<details><summary>核对词义</summary>第一句是词元，第二句是令牌。</details></section>
+<section><h2>04　深度学习与论文指标</h2>
+<article lang="en">The convolution uses a <span>stride</span> of two.</article>
+<article lang="en">The <span>RAG</span> model retrieves passages before generating an answer.</article>
+<article lang="en">Top-1 accuracy rose from 80% to 82%, a gain of two percentage points.</article>
+<details><summary>核对词义</summary>stride 指步幅或步长，RAG 指检索增强生成。最后一句从 80% 增至 82%，相差 2 个百分点。</details></section>
+<footer>示例均为自编，页面无脚本。若阅读器无法提供所在句，轻译会显示选区本身的译文和可用义项。</footer>
+</main></body></html>

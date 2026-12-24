@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+  <title>划词测试页</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f0f4f5; color: #182d3b; font: 15px "Microsoft YaHei", sans-serif; }
+    main { width: 928px; min-height: 1900px; background: white; border-top: 5px solid #087864; }
+    header, footer, .id, .hint, label { user-select: none; }
+    header { position: absolute; inset: 0 auto auto 40px; width: 848px; height: 103px;
+             border-bottom: 1px solid #d2dfe3; }
+    h1 { margin: 23px 0 5px; font-size: 24px; font-weight: 650; letter-spacing: 1px; }
+    header p { margin: 0; color: #536976; }
+    .tag { position: absolute; right: 0; top: 37px; color: #087864; font-weight: 600; }
+    .line { position: absolute; top: calc(var(--y) * 1px - 16px); left: 112px; margin: 0;
+            white-space: pre; font: 20px/32px "Courier New", "Microsoft YaHei", monospace; }
+    .line::selection, .line *::selection { background: #bde9de; color: #123537; }
+    .id, .hint { position: absolute; top: calc(var(--y) * 1px - 16px); line-height: 32px; }
+    .id { left: 40px; font: bold 14px/32px Consolas, monospace; color: #087864; }
+    .hint { left: 804px; color: #647783; font-size: 13px; }
+    .term { color: #087864; text-decoration: underline; text-underline-offset: 4px; }
+    .muted { color: #526776; }
+    .field { position: absolute; top: 549px; }
+    .field label { display: block; color: #526776; font-size: 13px; line-height: 24px; }
+    input { display: block; width: 354px; height: 42px; border: 1px solid #a1b5be;
+            padding: 4px 11px; border-radius: 4px; color: #182d3b; background: white;
+            font: 20px/32px "Courier New", monospace; }
+    input:focus { outline: 2px solid #087864; outline-offset: 2px; }
+    footer { position: absolute; top: 922px; left: 40px; width: 848px; padding: 16px 0;
+             border-top: 1px solid #d2dfe3; color: #526776; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>英文划词与选区</h1>
+    <p>选中英文后，点击「译」查看结果。滚动页面，检查译文浮窗是否仍然置顶。</p>
+    <span class="tag">离线测试页</span>
+  </header>
+  <div style="--y:148"><span class="id">S1</span><p id="s1" lang="en" class="line">The model uses only point clouds at inference.</p><span class="hint">整句</span></div>
+  <div style="--y:192"><span class="id">W1</span><p id="w1" lang="en" class="line">spring</p><span class="hint">双击单词</span></div>
+  <div style="--y:236"><span class="id">T1</span><p id="t1" lang="en" class="line">point cloud registration</p><span class="hint">从右向左</span></div>
+  <div style="--y:280"><span class="id">T2</span><p id="t2" lang="en" class="line">6-DoF <span class="term">grasp pose</span> detection</p><span class="hint">跨标签</span></div>
+  <div style="--y:324"><span class="id">S2</span><p id="s2" lang="en" class="line">Latency fell by 15%, not to 15% of the baseline.</p><span class="hint">数字与否定</span></div>
+  <div style="--y:368"><span class="id">P1</span><p id="p1" lang="en" class="line">The detector projects points onto the RGB image.<br>Only the closer point receives color information.<br>The other point keeps its original features.</p><span class="hint">跨行段落</span></div>
+  <div style="--y:482"><span class="id">N1</span><p id="n1" class="line muted">这是一段纯中文，请保持安静。</p><span class="hint">不触发</span></div>
+  <div style="--y:526"><span class="id">N2</span><p id="n2" class="line muted">1234567890</p><span class="hint">不触发</span></div>
+  <div class="field" style="left:100px">
+    <label for="e1">E1　可编辑文字</label>
+    <input type="text" id="e1" value="RGB features improve recall." autocomplete="off" spellcheck="false">
+  </div>
+  <div class="field" style="left:482px">
+    <label for="n3">N3　模拟密码框，不触发</label>
+    <input type="password" id="n3" value="SampleOnly123" autocomplete="new-password" spellcheck="false">
+  </div>
+  <div style="--y:656"><span class="id">N4</span><p id="n4" class="line muted">使用 RGB 特征</p><span class="hint">不触发</span></div>
+  <div style="--y:700"><span class="id">N5</span><p id="n5" class="line muted">https://example.invalid/selection</p><span class="hint">不触发</span></div>
+  <div style="--y:744"><span class="id">N6</span><p id="n6" class="line muted">reader@example.invalid</p><span class="hint">不触发</span></div>
+  <div style="--y:788"><span class="id">N7</span><p id="n7" class="line muted">C:\Examples\sample.pdf</p><span class="hint">不触发</span></div>
+  <div style="--y:832"><span class="id">S3</span><p id="s3" lang="en" class="line">I left my keys at work again.</p><span class="hint">日常用语</span></div>
+  <div style="--y:876"><span class="id">S4</span><p id="s4" lang="en" class="line">Take the second left after you cross the bridge.</p><span class="hint">方向</span></div>
+  <footer>以下留白供滚动测试使用。下方还有一个相同的英文句子，可用来验证切换选区。</footer>
+  <div style="--y:1500"><span class="id">S5</span><p id="s5" lang="en" class="line">The model uses only point clouds at inference.</p><span class="hint">相同文字</span></div>
+</main>
+</body>
+</html>

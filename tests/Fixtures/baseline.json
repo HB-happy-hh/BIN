@@ -1,0 +1,648 @@
+{
+  "html": {
+    "units": "CSS px from viewport origin at scroll 0",
+    "samples": {
+      "S1": {
+        "text": "The model uses only point clouds at inference.",
+        "anchor": [
+          114,
+          148
+        ],
+        "end": [
+          662,
+          148
+        ],
+        "icon": true
+      },
+      "W1": {
+        "text": "spring",
+        "anchor": [
+          114,
+          192
+        ],
+        "end": [
+          182,
+          192
+        ],
+        "icon": true,
+        "double_click": [
+          148,
+          192
+        ]
+      },
+      "T1": {
+        "text": "point cloud registration",
+        "anchor": [
+          398,
+          236
+        ],
+        "end": [
+          114,
+          236
+        ],
+        "icon": true
+      },
+      "T2": {
+        "text": "6-DoF grasp pose detection",
+        "anchor": [
+          114,
+          280
+        ],
+        "end": [
+          422,
+          280
+        ],
+        "icon": true
+      },
+      "S2": {
+        "text": "Latency fell by 15%, not to 15% of the baseline.",
+        "anchor": [
+          114,
+          324
+        ],
+        "end": [
+          686,
+          324
+        ],
+        "icon": true
+      },
+      "P1": {
+        "text": "The detector projects points onto the RGB image.\nOnly the closer point receives color information.\nThe other point keeps its original features.",
+        "anchor": [
+          114,
+          368
+        ],
+        "end": [
+          638,
+          432
+        ],
+        "icon": true
+      },
+      "N1": {
+        "text": "这是一段纯中文，请保持安静。",
+        "anchor": [
+          114,
+          482
+        ],
+        "end": [
+          390,
+          482
+        ],
+        "icon": false
+      },
+      "N2": {
+        "text": "1234567890",
+        "anchor": [
+          114,
+          526
+        ],
+        "end": [
+          230,
+          526
+        ],
+        "icon": false
+      },
+      "N4": {
+        "text": "使用 RGB 特征",
+        "anchor": [
+          114,
+          656
+        ],
+        "end": [
+          252,
+          656
+        ],
+        "icon": false
+      },
+      "N5": {
+        "text": "https://example.invalid/selection",
+        "anchor": [
+          114,
+          700
+        ],
+        "end": [
+          506,
+          700
+        ],
+        "icon": false
+      },
+      "N6": {
+        "text": "reader@example.invalid",
+        "anchor": [
+          114,
+          744
+        ],
+        "end": [
+          374,
+          744
+        ],
+        "icon": false
+      },
+      "N7": {
+        "text": "C:\\Examples\\sample.pdf",
+        "anchor": [
+          114,
+          788
+        ],
+        "end": [
+          374,
+          788
+        ],
+        "icon": false
+      },
+      "S3": {
+        "text": "I left my keys at work again.",
+        "anchor": [
+          114,
+          832
+        ],
+        "end": [
+          458,
+          832
+        ],
+        "icon": true
+      },
+      "S4": {
+        "text": "Take the second left after you cross the bridge.",
+        "anchor": [
+          114,
+          876
+        ],
+        "end": [
+          686,
+          876
+        ],
+        "icon": true
+      },
+      "S5": {
+        "text": "The model uses only point clouds at inference.",
+        "anchor": [
+          114,
+          1500
+        ],
+        "end": [
+          662,
+          1500
+        ],
+        "icon": true
+      },
+      "E1": {
+        "text": "RGB features improve recall.",
+        "anchor": [
+          114,
+          594
+        ],
+        "end": [
+          446,
+          594
+        ],
+        "icon": true
+      },
+      "N3": {
+        "anchor": [
+          497,
+          594
+        ],
+        "end": [
+          650,
+          594
+        ],
+        "icon": false
+      }
+    }
+  },
+  "pdf": {
+    "units": "pt from page top left, page size 612 x 792",
+    "samples": {
+      "S1": {
+        "page": 1,
+        "text": "The model uses only point clouds at inference.",
+        "anchor": [
+          55,
+          143
+        ],
+        "end": [
+          411.8,
+          143
+        ],
+        "icon": true
+      },
+      "W1": {
+        "page": 1,
+        "text": "spring",
+        "anchor": [
+          55,
+          181
+        ],
+        "end": [
+          99.8,
+          181
+        ],
+        "icon": true,
+        "double_click": [
+          74,
+          181
+        ]
+      },
+      "T1": {
+        "page": 1,
+        "text": "point cloud registration",
+        "anchor": [
+          240.2,
+          219
+        ],
+        "end": [
+          55,
+          219
+        ],
+        "icon": true
+      },
+      "T2": {
+        "page": 1,
+        "text": "6-DoF grasp pose detection",
+        "anchor": [
+          55,
+          257
+        ],
+        "end": [
+          255.8,
+          257
+        ],
+        "icon": true
+      },
+      "S2": {
+        "page": 1,
+        "text": "Latency fell by 15%, not to 15% of the baseline.",
+        "anchor": [
+          55,
+          295
+        ],
+        "end": [
+          427.4,
+          295
+        ],
+        "icon": true
+      },
+      "P1": {
+        "page": 1,
+        "text": "The detector projects points onto the RGB image.\nOnly the closer point receives color information.\nThe other point keeps its original features.",
+        "anchor": [
+          55,
+          333
+        ],
+        "end": [
+          396.2,
+          375
+        ],
+        "icon": true
+      },
+      "P2": {
+        "page": 1,
+        "text": "A cross-modal detector uses GraspNet-1B [12].\nOnly two of the five candidates survived the final filter.\nThe remaining three were rejected because of a collision.",
+        "anchor": [
+          55,
+          413
+        ],
+        "end": [
+          497.6,
+          455
+        ],
+        "icon": true
+      },
+      "S3": {
+        "page": 1,
+        "text": "I left my keys at work again.",
+        "anchor": [
+          55,
+          493
+        ],
+        "end": [
+          279.2,
+          493
+        ],
+        "icon": true
+      },
+      "S4": {
+        "page": 1,
+        "text": "Take the second left after you cross the bridge.",
+        "anchor": [
+          55,
+          531
+        ],
+        "end": [
+          427.4,
+          531
+        ],
+        "icon": true
+      },
+      "P3": {
+        "page": 1,
+        "text": "We tested the method on two different sets of objects.\nThe results do not establish whether it works in a new scene.",
+        "anchor": [
+          55,
+          569
+        ],
+        "end": [
+          528.8,
+          590
+        ],
+        "icon": true
+      },
+      "N2": {
+        "page": 1,
+        "text": "1234567890",
+        "anchor": [
+          55,
+          628
+        ],
+        "end": [
+          131.0,
+          628
+        ],
+        "icon": false
+      },
+      "L1": {
+        "page": 2,
+        "text": "The model uses only point clouds\nat inference.",
+        "anchor": [
+          55,
+          183
+        ],
+        "end": [
+          138.8,
+          203
+        ],
+        "icon": true
+      },
+      "L2": {
+        "page": 2,
+        "text": "Two points map to the same pixel.\nOnly the closer one gets color.",
+        "anchor": [
+          55,
+          284
+        ],
+        "end": [
+          257.6,
+          304
+        ],
+        "icon": true
+      },
+      "L3": {
+        "page": 2,
+        "text": "The gripper can reach the handle\nwithout touching the bowl.",
+        "anchor": [
+          55,
+          385
+        ],
+        "end": [
+          224.6,
+          405
+        ],
+        "icon": true
+      },
+      "L4": {
+        "page": 2,
+        "text": "We kept the camera pose fixed\nand changed the point order.",
+        "anchor": [
+          55,
+          486
+        ],
+        "end": [
+          237.8,
+          506
+        ],
+        "icon": true
+      },
+      "L5": {
+        "page": 2,
+        "text": "The confidence interval includes\nzero, so the result is uncertain.",
+        "anchor": [
+          55,
+          587
+        ],
+        "end": [
+          270.8,
+          607
+        ],
+        "icon": true
+      },
+      "R1": {
+        "page": 2,
+        "text": "The library opens at nine\non weekday mornings.",
+        "anchor": [
+          323,
+          183
+        ],
+        "end": [
+          453.0,
+          203
+        ],
+        "icon": true
+      },
+      "R2": {
+        "page": 2,
+        "text": "The train crosses the river\nbefore it reaches the station.",
+        "anchor": [
+          323,
+          284
+        ],
+        "end": [
+          519.0,
+          304
+        ],
+        "icon": true
+      },
+      "R3": {
+        "page": 2,
+        "text": "A blue umbrella stood beside\nthe door of the bakery.",
+        "anchor": [
+          323,
+          385
+        ],
+        "end": [
+          472.8,
+          405
+        ],
+        "icon": true
+      },
+      "R4": {
+        "page": 2,
+        "text": "The ticket covers admission\nand a guided tour.",
+        "anchor": [
+          323,
+          486
+        ],
+        "end": [
+          439.8,
+          506
+        ],
+        "icon": true
+      },
+      "R5": {
+        "page": 2,
+        "text": "The package arrived on Friday,\ntwo days ahead of schedule.",
+        "anchor": [
+          323,
+          587
+        ],
+        "end": [
+          499.2,
+          607
+        ],
+        "icon": true
+      }
+    }
+  },
+  "docx": {
+    "units": "nominal pt from page top left, page size 612 x 792; verify at runtime",
+    "samples": {
+      "S1": {
+        "paragraph": 3,
+        "text": "The model uses only point clouds at inference.",
+        "anchor": [
+          55,
+          136
+        ],
+        "end": [
+          411.8,
+          136
+        ],
+        "icon": true
+      },
+      "W1": {
+        "paragraph": 4,
+        "text": "spring",
+        "anchor": [
+          55,
+          174
+        ],
+        "end": [
+          99.8,
+          174
+        ],
+        "icon": true,
+        "double_click": [
+          74,
+          174
+        ]
+      },
+      "T1": {
+        "paragraph": 5,
+        "text": "point cloud registration",
+        "anchor": [
+          240.2,
+          212
+        ],
+        "end": [
+          55,
+          212
+        ],
+        "icon": true
+      },
+      "T2": {
+        "paragraph": 6,
+        "text": "6-DoF grasp pose detection",
+        "anchor": [
+          55,
+          250
+        ],
+        "end": [
+          255.8,
+          250
+        ],
+        "icon": true
+      },
+      "S2": {
+        "paragraph": 7,
+        "text": "Latency fell by 15%, not to 15% of the baseline.",
+        "anchor": [
+          55,
+          288
+        ],
+        "end": [
+          427.4,
+          288
+        ],
+        "icon": true
+      },
+      "P1": {
+        "paragraph": 8,
+        "text": "The detector projects points onto the RGB image.\nOnly the closer point receives color information.\nThe other point keeps its original features.",
+        "anchor": [
+          55,
+          326
+        ],
+        "end": [
+          396.2,
+          368
+        ],
+        "icon": true
+      },
+      "P2": {
+        "paragraph": 9,
+        "text": "A cross-modal detector uses GraspNet-1B [12].\nOnly two of the five candidates survived the final filter.\nThe remaining three were rejected because of a collision.",
+        "anchor": [
+          55,
+          406
+        ],
+        "end": [
+          497.6,
+          448
+        ],
+        "icon": true
+      },
+      "S3": {
+        "paragraph": 10,
+        "text": "I left my keys at work again.",
+        "anchor": [
+          55,
+          486
+        ],
+        "end": [
+          279.2,
+          486
+        ],
+        "icon": true
+      },
+      "S4": {
+        "paragraph": 11,
+        "text": "Take the second left after you cross the bridge.",
+        "anchor": [
+          55,
+          524
+        ],
+        "end": [
+          427.4,
+          524
+        ],
+        "icon": true
+      },
+      "P3": {
+        "paragraph": 12,
+        "text": "We tested the method on two different sets of objects.\nThe results do not establish whether it works in a new scene.",
+        "anchor": [
+          55,
+          562
+        ],
+        "end": [
+          528.8,
+          583
+        ],
+        "icon": true
+      },
+      "N2": {
+        "paragraph": 13,
+        "text": "1234567890",
+        "anchor": [
+          55,
+          621
+        ],
+        "end": [
+          131.0,
+          621
+        ],
+        "icon": false
+      }
+    }
+  }
+}
