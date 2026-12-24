@@ -635,6 +635,7 @@ internal static partial class Program
         CheckTranslationCompletion();
         CheckLiveXaml();
         CheckWindowReload();
+        CheckDesktopShortcut();
         CheckReleaseHandoff();
         if (Array.IndexOf(args,"--native-menus")>=0)
         {
