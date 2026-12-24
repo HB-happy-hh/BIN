@@ -1,13 +1,10 @@
 # BIN
 
-Windows 英译中划词工具。选中英文，点击 **BIN**，译文就出现在原文旁。
-
-用**迷你模式**继续阅读，展开**浮窗**对照原文，切到**主窗口**编辑或重译。
+欢迎使用BIN，以下是使用宣传片~
 
 https://github.com/user-attachments/assets/d809a429-79ae-4da5-9b0b-c503431ff8d7
 
-[下载宣传片 · 4K 120 fps](https://github.com/HB-happy-hh/BIN/releases/download/v0.5.1/BIN-Promo-4K120.mp4) · 18.5 秒 · 演示使用预设译文
-
+[下载宣传片](https://github.com/HB-happy-hh/BIN/releases/download/v0.5.1/BIN-Promo-4K120.mp4) 
 ## 快速开始
 
 在 Windows x64 上安装 Git、PowerShell 7 和 .NET 10 SDK，然后在 PowerShell 中运行以下命令。
