@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/d809a429-79ae-4da5-9b0b-c503431ff8d7
 
 ## 快速开始
 
-在 Windows x64 上安装 Git 和 .NET 10 SDK，打开 PowerShell 7，从源码构建并启动 BIN。
+在 Windows x64 上安装 Git 和 .NET 10 SDK，打开 PowerShell 7，从源码构建并启动 BIN，或者直接把地址丢给你的Agent安装BIN。
 
 ```powershell
 git clone https://github.com/HB-happy-hh/BIN.git
@@ -23,9 +23,9 @@ Set-Location BIN
 
 首次启动时，点击右上角的齿轮，粘贴自己的 [DeepSeek API Key](https://platform.deepseek.com/api_keys) 并点「确定」。验证通过后，选择翻译模型，点「保存设置」。
 
-- **手动翻译**　把英文粘贴到主窗口，按 `Ctrl + Enter`。
-- **桌面启动**　右键点击托盘里的 **BIN** 图标，选择「创建桌面快捷方式」。
+右键点击托盘里的 **BIN** 图标，可创建桌面快捷方式。
 
-仅选中文字不会发送请求。提交翻译后，BIN 会联网将待译文本发给 DeepSeek，**可能产生 API 费用**。「结合上下文翻译」默认关闭，开启后查词时可能附带同句中的部分文字。
+欢迎大家提交PR ，issue，持续改进项目~
 
-[MIT 许可证](LICENSE) · 演示视频除外
+
+[MIT 许可证](LICENSE) 
