@@ -1,0 +1,393 @@
+<Window x:Class="QuickTranslate.Overlay" xmlns:local="clr-namespace:QuickTranslate" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="BIN · 划词" ShowActivated="False" Focusable="False" AllowsTransparency="True" WindowStyle="None"
+        Topmost="True" ResizeMode="NoResize" ShowInTaskbar="False" Background="Transparent"
+        FontFamily="{DynamicResource FloatingFont}" FontSize="13" UseLayoutRounding="True"
+        Foreground="{DynamicResource Ink}" SizeToContent="WidthAndHeight">
+    <Window.Resources>
+        <Style x:Key="StatusText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Style.Triggers>
+                <Trigger Property="Text" Value="{x:Static local:TranslationEngines.WaitingMessage}">
+                    <Setter Property="FontFamily" Value="{StaticResource WaitingFont}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Geometry x:Key="MiniGlyph">M9.5,2 V6.5 H14 M2,9.5 H6.5 V14</Geometry>
+        <Geometry x:Key="MainWindowGlyph">M5.5,2 H14 V10.5 M2,5.5 V14 H10.5</Geometry>
+        <Geometry x:Key="ExpandGlyph">M10,7 L16,1 M11,1 H16 V6 M7,10 L1,16 M1,11 V16 H6</Geometry>
+        <Style x:Key="Glyph" TargetType="Path">
+            <Setter Property="Stroke" Value="{DynamicResource Ink}"/>
+            <Setter Property="StrokeThickness" Value="1.45"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="Action" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="FontFamily" Value="{StaticResource FloatingFont}"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="MinHeight" Value="28"/>
+        </Style>
+        <Style x:Key="ViewGlyph" TargetType="Path" BasedOn="{StaticResource Glyph}">
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="StrokeThickness" Value="1.65"/>
+        </Style>
+        <Style x:Key="ViewButton" TargetType="Button" BasedOn="{StaticResource Action}">
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip.Content, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="450"/>
+            <Setter Property="ToolTipService.BetweenShowDelay" Value="0"/>
+        </Style>
+        <Style x:Key="ViewTip" TargetType="ToolTip">
+            <!-- Center the hint above the 28-DIP button, away from the translation. -->
+            <Setter Property="Placement" Value="Top"/>
+            <Setter Property="Width" Value="104"/>
+            <Setter Property="HorizontalOffset" Value="-38"/>
+            <Setter Property="HasDropShadow" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Background="{DynamicResource Ink}" CornerRadius="7" Margin="0,4" Padding="0,5">
+                            <TextBlock Text="{TemplateBinding Content}" TextAlignment="Center" FontSize="12"
+                                       FontFamily="{StaticResource FloatingFont}" Foreground="White" TextWrapping="NoWrap"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Divider" TargetType="Border">
+            <Setter Property="Width" Value="1"/>
+            <Setter Property="Height" Value="17"/>
+            <Setter Property="Background" Value="{DynamicResource Line}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="Surface" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#D4D8DF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="15"/>
+            <Setter Property="Margin" Value="18"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect BlurRadius="17" ShadowDepth="4" Opacity="0.16" Direction="270" Color="#25354B"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="MenuSurface" TargetType="Border" BasedOn="{StaticResource Surface}">
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Margin" Value="12"/>
+            <Setter Property="Padding" Value="6"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect BlurRadius="12" ShadowDepth="3" Opacity="0.16" Color="#25354B"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ModelOption" TargetType="Button" BasedOn="{StaticResource PickerOption}">
+            <Setter Property="FontFamily" Value="{StaticResource FloatingFont}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="MinHeight" Value="28"/>
+        </Style>
+
+        <Style x:Key="ReadingScrollBar" TargetType="ScrollBar">
+            <Setter Property="Width" Value="10"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb MinHeight="18" Cursor="Arrow">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border Background="Transparent">
+                                                <Border x:Name="Grip" Width="4" CornerRadius="2" Background="#D3D6DB"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Grip" Property="Background" Value="#A0A5AE"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/>
+                            </Track.IncreaseRepeatButton>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Grid x:Name="OverlayContent">
+        <Button x:Name="Chip" AutomationProperties.Name="翻译所选英文"
+                Background="White" VerticalAlignment="Top" HorizontalAlignment="Left" Width="28" Height="28"
+                Padding="0" Margin="6" Focusable="False">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="ChipFace" Background="{TemplateBinding Background}" CornerRadius="8">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ChipFace" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                        <Trigger Property="IsPressed" Value="True"><Setter TargetName="ChipFace" Property="Background" Value="{DynamicResource Pressed}"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+            <Button.Effect><DropShadowEffect ShadowDepth="2" BlurRadius="8" Opacity="0.22" Color="#243349"/></Button.Effect>
+            <Path Data="{DynamicResource BinWordmark}" Fill="Black" Width="22" Height="10" Stretch="Uniform"/>
+        </Button>
+        <Border x:Name="Card" Style="{StaticResource Surface}" Width="488" Visibility="Collapsed">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Border BorderBrush="#EBECF0" BorderThickness="0,0,0,1" Padding="12,7,11,7">
+                    <DockPanel>
+                        <Button x:Name="LogoButton" Style="{StaticResource Action}" Padding="5,4,15,4"
+                                ToolTip="打开 BIN 主页" AutomationProperties.Name="打开 BIN 主页">
+                            <Path Data="{DynamicResource BinWordmark}" Fill="#0B0B0D" Width="32" Height="14" Stretch="Uniform"/>
+                        </Button>
+                        <Border Style="{StaticResource Divider}" Margin="8,0,11,0"/>
+                        <Button x:Name="ModelButton" Style="{StaticResource Action}"
+                                Padding="10,4" AutomationProperties.Name="切换翻译模型">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="ModelLabel" Text="模型" VerticalAlignment="Center"/>
+                                <Path x:Name="ModelChevron" Data="M1,1 L5,5 9,1" Style="{StaticResource Glyph}"
+                                      Margin="7,0,0,0" RenderTransformOrigin=".5,.5"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource Action}" Width="28"
+                                Padding="5" AutomationProperties.Name="关闭" ToolTip="关闭 (Esc)">
+                            <Path Data="M1,1 L12,12 M12,1 L1,12" Style="{StaticResource Glyph}"/>
+                        </Button>
+                        <Border Style="{StaticResource Divider}" DockPanel.Dock="Right" Margin="6,0,6,0"/>
+                        <Button x:Name="MaximizeButton" DockPanel.Dock="Right" Style="{StaticResource ViewButton}">
+                            <Button.ToolTip>
+                                <ToolTip Style="{StaticResource ViewTip}" Content="放大到主界面"/>
+                            </Button.ToolTip>
+                            <Path Style="{StaticResource ViewGlyph}" Data="{DynamicResource MainWindowGlyph}"/>
+                        </Button>
+                        <Button x:Name="MiniButton" DockPanel.Dock="Right" Style="{StaticResource ViewButton}">
+                            <Button.ToolTip>
+                                <ToolTip Style="{StaticResource ViewTip}" Content="切换到迷你模式"/>
+                            </Button.ToolTip>
+                            <Path Style="{StaticResource ViewGlyph}" Data="{DynamicResource MiniGlyph}"/>
+                        </Button>
+                        <Border x:Name="DragHandle" Background="Transparent" Cursor="SizeAll"
+                                ToolTip="拖动浮窗" AutomationProperties.Name="拖动译文浮窗"/>
+                    </DockPanel>
+                </Border>
+                <!-- Rounding each row independently at 150% can make a five-line viewport one pixel too short. -->
+                <local:OverlayReadingGrid Grid.Row="1" x:Name="ReadingArea" Margin="17,12,11,12" UseLayoutRounding="False">
+                    <Grid.Resources>
+                        <Style TargetType="ScrollBar" BasedOn="{StaticResource ReadingScrollBar}"/>
+                    </Grid.Resources>
+                    <Grid.RowDefinitions>
+                        <RowDefinition x:Name="TranslationRow"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition x:Name="OriginalRow" Height="0"/>
+                    </Grid.RowDefinitions>
+                    <ScrollViewer x:Name="Body" HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <StackPanel Margin="0,0,6,0">
+                            <TextBlock x:Name="Message" Style="{StaticResource StatusText}" Foreground="{DynamicResource Muted}" LineHeight="22" FontSize="13"/>
+                            <TextBox x:Name="Output" AutomationProperties.AutomationId="Output" AutomationProperties.Name="译文"
+                                     Style="{StaticResource TranslationText}" Template="{StaticResource InlineTextHost}"/>
+                            <TextBlock x:Name="Detail" Visibility="Collapsed" FontSize="12" Margin="0,6,0,0" Foreground="{DynamicResource Muted}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <GridSplitter x:Name="ReadingDivider" Grid.Row="1" Height="20" Margin="0,0,6,0"
+                                  Visibility="{Binding Visibility, ElementName=OriginalBox}" Focusable="False"
+                                  HorizontalAlignment="Stretch" VerticalAlignment="Center" Cursor="SizeNS"
+                                  ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" ShowsPreview="False"
+                                  AutomationProperties.Name="调整译文和原文高度">
+                        <GridSplitter.Template>
+                            <ControlTemplate TargetType="GridSplitter">
+                                <Border Background="Transparent">
+                                    <Border x:Name="Rule" VerticalAlignment="Center" Height="1" Background="{DynamicResource Line}"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Rule" Property="Background" Value="{DynamicResource PlaceholderInk}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsDragging" Value="True">
+                                        <Setter TargetName="Rule" Property="Background" Value="{DynamicResource Ink}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </GridSplitter.Template>
+                    </GridSplitter>
+                    <Grid Grid.Row="2" x:Name="OriginalBox" Visibility="Collapsed">
+                        <TextBox x:Name="Original" AutomationProperties.AutomationId="Original" AutomationProperties.Name="原文"
+                                 Style="{StaticResource ReadingText}" FontSize="14" TextBlock.LineHeight="21"
+                                 Foreground="{DynamicResource Muted}" Margin="-2,0,0,0"/>
+                    </Grid>
+                </local:OverlayReadingGrid>
+                <Border Grid.Row="2" x:Name="Actions" Margin="17,0" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,8,0,9">
+                    <DockPanel LastChildFill="False">
+                        <Button x:Name="OriginalButton" Style="{StaticResource Action}" Margin="-7,0,0,0" Padding="7,5">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="OriginalLabel" Text="查看原文" VerticalAlignment="Center"/>
+                                <Path x:Name="OriginalChevron" Data="M1,1 L5,5 9,1" Style="{StaticResource Glyph}"
+                                      Margin="6,0,0,0" RenderTransformOrigin=".5,.5"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="CopyButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Focusable="False"
+                                FontFamily="{StaticResource FloatingFont}"
+                                AutomationProperties.Name="复制译文" IsEnabled="False" Padding="12,6">
+                            <StackPanel Orientation="Horizontal">
+                                <Path x:Name="CopyIcon" Data="{DynamicResource CopyGlyph}" Style="{StaticResource Glyph}" Stroke="White" StrokeThickness="1.25"/>
+                                <TextBlock x:Name="CopyLabel" Margin="6,0,0,0" Text="复制" VerticalAlignment="Center" Foreground="White"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="RetryButton" DockPanel.Dock="Right" Style="{StaticResource Action}" Content="重试" Margin="0,0,6,0" Visibility="Collapsed"/>
+                        <Button x:Name="AlternateButton" DockPanel.Dock="Right" Style="{StaticResource Action}" Margin="0,0,7,0"
+                                Visibility="Collapsed" ToolTip="换一种译法，再点可返回首个译文" AutomationProperties.Name="重译">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource Glyph}" Data="M15,7 A7,7 0 1 0 14.4,11 M15,2 V7 H10"/>
+                                <TextBlock x:Name="AlternateLabel" Text="重译" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </Border>
+        <Grid x:Name="ResizeFrame" Margin="13" Visibility="{Binding Visibility, ElementName=Card}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="11"/><RowDefinition/><RowDefinition Height="11"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="11"/><ColumnDefinition/><ColumnDefinition Width="11"/>
+            </Grid.ColumnDefinitions>
+            <Border Background="Transparent" Cursor="SizeNWSE" Margin="0,0,-6,-6"/>
+            <Border Grid.Column="1" Background="Transparent" Cursor="SizeNS" Margin="6,0"/>
+            <Border Grid.Column="2" Background="Transparent" Cursor="SizeNESW" Margin="-6,0,0,-6"/>
+            <Border Grid.Row="1" Background="Transparent" Cursor="SizeWE" Margin="0,6"/>
+            <Border Grid.Row="1" Grid.Column="2" Background="Transparent" Cursor="SizeWE" Margin="0,6"/>
+            <Border Grid.Row="2" Background="Transparent" Cursor="SizeNESW" Margin="0,-6,-6,0"/>
+            <Border Grid.Row="2" Grid.Column="1" Background="Transparent" Cursor="SizeNS" Margin="6,0"/>
+            <Border Grid.Row="2" Grid.Column="2" Background="Transparent" Cursor="SizeNWSE" Margin="-6,-6,0,0"/>
+        </Grid>
+        <!-- Two views of the same in-flight response. Switching never starts a new request. -->
+        <Border x:Name="MiniCard" Style="{StaticResource Surface}" CornerRadius="12"
+                MinWidth="152" MaxWidth="424" Visibility="Collapsed">
+            <DockPanel>
+                <Grid x:Name="MiniActions" DockPanel.Dock="Right" MinWidth="96" MinHeight="36">
+                    <Border x:Name="MiniRule" Height="1" VerticalAlignment="Top" Background="#E7E9ED"
+                            Margin="14,0" Visibility="Collapsed" IsHitTestVisible="False"/>
+                    <DockPanel Margin="0,0,6,0">
+                        <Button x:Name="ExpandButton" Style="{StaticResource Action}" DockPanel.Dock="Right"
+                                Padding="0" Width="32" Height="30" ToolTip="恢复正常浮窗" AutomationProperties.Name="恢复正常浮窗">
+                            <Path Style="{StaticResource Glyph}" StrokeThickness="1.6" Data="{DynamicResource ExpandGlyph}"/>
+                        </Button>
+                        <Button x:Name="MiniCopyButton" DockPanel.Dock="Right" Width="32"
+                                Padding="0" Height="30" ToolTip="复制译文" AutomationProperties.Name="复制译文">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource Action}">
+                                    <Setter Property="IsEnabled" Value="{Binding IsEnabled, ElementName=CopyButton}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Visibility, ElementName=MiniOriginal}" Value="Visible">
+                                            <Setter Property="IsEnabled" Value="True"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Path x:Name="MiniCopyIcon" Data="{DynamicResource CopyGlyph}" Style="{StaticResource Glyph}"/>
+                        </Button>
+                        <Border x:Name="MiniDragHandle" Background="Transparent" Cursor="SizeAll" AutomationProperties.Name="拖动迷你浮窗">
+                            <Border x:Name="MiniDivider" Style="{StaticResource Divider}" IsHitTestVisible="False"/>
+                        </Border>
+                    </DockPanel>
+                </Grid>
+                <Grid x:Name="MiniBody" Margin="12,8,6,8" MaxHeight="144">
+                    <Grid.Resources>
+                        <Style TargetType="ScrollBar" BasedOn="{StaticResource ReadingScrollBar}"/>
+                    </Grid.Resources>
+                    <Grid x:Name="MiniTranslation">
+                    <TextBlock x:Name="MiniMessage" Style="{StaticResource StatusText}" LineHeight="22" Text="{Binding Text, ElementName=Message}"
+                                   Visibility="{Binding Visibility, ElementName=Message}" Foreground="{Binding Foreground, ElementName=Message}"/>
+                        <TextBox x:Name="MiniOutput" Style="{StaticResource TranslationText}"
+                                 AutomationProperties.Name="迷你译文" Text="{Binding Text, ElementName=Output, Mode=OneWay}"
+                                 Visibility="{Binding Visibility, ElementName=Output}"/>
+                    </Grid>
+                    <TextBox x:Name="MiniOriginal" Style="{StaticResource ReadingText}" Visibility="Collapsed"
+                             FontSize="14" TextBlock.LineHeight="21" Foreground="{DynamicResource Muted}"
+                             AutomationProperties.Name="迷你原文" Text="{Binding Text, ElementName=Original, Mode=OneWay}"/>
+                </Grid>
+            </DockPanel>
+        </Border>
+        <!-- The open base covers the card's hairline. The pointer occupies only the
+             shadow margin, so showing it never moves the text or the resize grips. -->
+        <Canvas IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=MiniCard}">
+            <Path x:Name="MiniTip" Visibility="Collapsed" Stroke="{Binding BorderBrush, ElementName=MiniCard}"
+                  Fill="{Binding Background, ElementName=MiniCard}" StrokeThickness="1" StrokeLineJoin="Round"
+                  Data="M0,10 Q1.5,10 3,8.5 L7.8,2.5 Q9,1 10.2,2.5 L15,8.5 Q16.5,10 18,10"/>
+        </Canvas>
+        <!-- Narrower grips leave the compact strip's text and buttons available for dragging and clicks. -->
+        <Grid x:Name="MiniResizeFrame" Margin="14" Visibility="{Binding Visibility, ElementName=MiniCard}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="8"/><RowDefinition/><RowDefinition Height="8"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="8"/><ColumnDefinition/><ColumnDefinition Width="8"/>
+            </Grid.ColumnDefinitions>
+            <Border Background="Transparent" Cursor="SizeNWSE" Margin="0,0,-5,-5"/>
+            <Border Grid.Column="1" Background="Transparent" Cursor="SizeNS" Margin="5,0"/>
+            <Border Grid.Column="2" Background="Transparent" Cursor="SizeNESW" Margin="-5,0,0,-5"/>
+            <Border Grid.Row="1" Background="Transparent" Cursor="SizeWE" Margin="0,5"/>
+            <Border Grid.Row="1" Grid.Column="2" Background="Transparent" Cursor="SizeWE" Margin="0,5"/>
+            <Border Grid.Row="2" Background="Transparent" Cursor="SizeNESW" Margin="0,-5,-5,0"/>
+            <Border Grid.Row="2" Grid.Column="1" Background="Transparent" Cursor="SizeNS" Margin="5,0"/>
+            <Border Grid.Row="2" Grid.Column="2" Background="Transparent" Cursor="SizeNWSE" Margin="-5,-5,0,0"/>
+        </Grid>
+        <!-- Independent, non-activating popup HWNDs. Raw outside clicks dismiss both without grabbing the pointer. -->
+        <Popup x:Name="ModelPopup" AllowsTransparency="True" StaysOpen="True" Focusable="False"
+               Placement="Custom" PlacementTarget="{Binding ElementName=Card}">
+            <Grid x:Name="ModelPanel" Background="Transparent" TextElement.FontFamily="{StaticResource FloatingFont}"
+                  TextElement.FontSize="13" TextElement.Foreground="{DynamicResource Ink}">
+                <Border x:Name="PickerSurface" Style="{StaticResource MenuSurface}" Width="234">
+                    <StackPanel>
+                        <TextBlock x:Name="ModelNotice" Margin="10,5,10,5" FontSize="12" LineHeight="19"
+                                   Foreground="{DynamicResource Muted}"/>
+                        <Button x:Name="SettingsButton" Style="{StaticResource Action}" HorizontalContentAlignment="Left"
+                                Content="模型设置" ToolTip="配置 DeepSeek API Key 和模型"/>
+                        <ScrollViewer x:Name="ModelScroll" MaxHeight="210" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <StackPanel x:Name="ModelOptions"/>
+                        </ScrollViewer>
+                        <Border x:Name="LevelSection" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0"
+                                Padding="0,6,0,0" Margin="0,5,0,0">
+                            <Button x:Name="ThinkingButton" Style="{StaticResource Action}" HorizontalContentAlignment="Stretch"
+                                    FontSize="14" Padding="10,7" ToolTip="选择思考强度，改变档位将重新翻译">
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Right" Data="M1,1 L5,5 1,9" Style="{StaticResource Glyph}" Margin="9,0,1,0"/>
+                                    <TextBlock DockPanel.Dock="Right" x:Name="LevelLabel" Foreground="{DynamicResource Muted}"/>
+                                    <TextBlock Text="思考强度"/>
+                                </DockPanel>
+                            </Button>
+                        </Border>
+                    </StackPanel>
+                </Border>
+                <Path x:Name="MenuTip" Data="M0,0 L8,8 16,0" Stroke="#D4D8DF" StrokeThickness="1"
+                      Fill="White" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="74,0,0,4"
+                      RenderTransformOrigin=".5,.5" IsHitTestVisible="False"/>
+            </Grid>
+        </Popup>
+        <Popup x:Name="EffortPopup" AllowsTransparency="True" StaysOpen="True" Focusable="False"
+               Placement="Custom" PlacementTarget="{Binding ElementName=ThinkingButton}">
+            <Border Style="{StaticResource MenuSurface}" Width="116" TextElement.Foreground="{DynamicResource Ink}"
+                    TextElement.FontFamily="{StaticResource FloatingFont}" TextElement.FontSize="14">
+                <StackPanel x:Name="LevelOptions"/>
+            </Border>
+        </Popup>
+    </Grid>
+</Window>
