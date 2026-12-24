@@ -18,10 +18,16 @@ https://github.com/user-attachments/assets/8e010bd6-c54f-4ce0-b567-e3ae3199798c
 git clone https://github.com/HB-happy-hh/BIN.git
 Set-Location BIN
 ./build.ps1
-& './dist/轻译/轻译.exe'
+& './dist/BIN/BIN.exe'
 ```
 
-BIN 沿用了早期的可执行文件名 `轻译.exe`。不需要下载本地翻译模型。
+构建完成后，双击 `dist/BIN/BIN.exe` 也可以启动。无需下载本地翻译模型。
+
+### 创建桌面快捷方式
+
+启动 `BIN.exe` 后，右键单击任务栏通知区域的 **BIN** 图标，选择 **创建桌面快捷方式**。以后双击桌面上的 **BIN** 即可启动。
+
+如果桌面已有同名快捷方式，BIN 会保留它。从旧版升级或移动程序后，请在快捷方式的「属性」里把「目标」改为新版 `BIN.exe` 的完整路径。
 
 ## 首次使用
 
@@ -72,7 +78,7 @@ DeepSeek 会收到你提交的选区或手动输入的英文。「结合上下�
 
 ## 本地界面热重载
 
-在项目根目录的 `.tools` 文件夹下创建空文件 `bin-live.enabled`，再启动 `dist/轻译/轻译.exe`。无需安装 Visual Studio。要关闭此功能，移走标记文件并重新启动 BIN。单独复制出去的发布包默认不开启监听。
+在项目根目录的 `.tools` 文件夹下创建空文件 `bin-live.enabled`，再启动 `dist/BIN/BIN.exe`。无需安装 Visual Studio。要关闭此功能，移走标记文件并重新启动 BIN。单独复制出去的发布包默认不开启监听。
 
 保存 `src/QuickTranslate` 中的界面文件后，BIN 等待约 160 毫秒再更新现有控件，保留窗口、输入选区和翻译进度。可以在 `Overlay.xaml` 调整 `MiniGlyph` 的折角间距或 `ViewGlyph` 的线宽，在 `Home.xaml` 调整主窗口间距，在 `App.xaml` 修改主题颜色。新打开的设置窗也会读取 `DeepSeekSettings.xaml` 的最新外观。
 
@@ -90,7 +96,7 @@ DeepSeek 会收到你提交的选区或手动输入的英文。「结合上下�
 
 ```powershell
 ./build.ps1
-$check = Start-Process -FilePath './dist/轻译/轻译.exe' -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
+$check = Start-Process -FilePath './dist/BIN/BIN.exe' -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
 $check.ExitCode
 ```
 

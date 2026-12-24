@@ -11,9 +11,9 @@ if (!$env:DOTNET_CLI_HOME) { $env:DOTNET_CLI_HOME = Join-Path $root '.tools' }
 
 $work = Join-Path $root 'artifacts\local-release'
 $stage = Join-Path $work 'publish'
-$candidate = Join-Path $stage '轻译.exe'
-$target = Join-Path $root 'dist\轻译'
-$exe = Join-Path $target '轻译.exe'
+$candidate = Join-Path $stage 'BIN.exe'
+$target = Join-Path $root 'dist\BIN'
+$exe = Join-Path $target 'BIN.exe'
 [IO.Directory]::CreateDirectory($stage) | Out-Null
 try { $lock = [IO.File]::Open((Join-Path $work 'publish.lock'), 'OpenOrCreate', 'ReadWrite', 'None') }
 catch [IO.IOException] { throw '另一次 BIN 发布正在进行，无法取得发布锁。' }
