@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- Exercise the same HWND owner and DPI notifications as the desktop build. -->
+    <ApplicationManifest>../../src/QuickTranslate/app.manifest</ApplicationManifest>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AssemblyName>QuickTranslate.UiTests</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering" Value="false" />
+    <Compile Include="../TestApplication.cs" />
+    <EmbeddedResource Include="../../src/QuickTranslate/App.xaml" LogicalName="AppStyles" />
+    <ProjectReference Include="../../src/QuickTranslate/QuickTranslate.csproj" />
+  </ItemGroup>
+</Project>
