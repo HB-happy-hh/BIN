@@ -14,7 +14,7 @@ from playwright.sync_api import sync_playwright
 sys.stdout.reconfigure(encoding='utf-8')
 out=root/'artifacts'
 out.mkdir(exist_ok=True)
-default=root/'src/QuickTranslate/bin/Release/net10.0-windows/win-x64/轻译.exe'
+default=root/'src/QuickTranslate/bin/Release/net10.0-windows/win-x64/BIN.exe'
 app=Path(os.environ.get('TRANSLATE_EXE',default)).resolve()
 baseline=json.loads((root/'tests/Fixtures/baseline.json').read_text(encoding='utf8'))
 ui=Desktop(backend='uia')
