@@ -1,4 +1,4 @@
-# BIN · Windows 划词翻译
+# BIN
 
 欢迎使用BIN，以下是使用宣传片~
 
