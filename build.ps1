@@ -41,8 +41,6 @@ try {
 
     [IO.Directory]::CreateDirectory($target) | Out-Null
     Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $target
-    $guide = Join-Path $root 'docs\使用说明.txt'
-    if (Test-Path -LiteralPath $guide) { Copy-Item -LiteralPath $guide -Destination $target }
     $source = Join-Path $root 'docs\licenses'
     if (Test-Path -LiteralPath $source) {
         $licenses = Join-Path $target 'licenses'
