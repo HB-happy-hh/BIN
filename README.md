@@ -4,7 +4,7 @@
 
 读到长句时，展开浮窗对照原文；想继续往下读时，切到迷你模式。需要编辑或重新翻译时，可以放大到主窗口。三种模式共享同一次翻译进度。
 
-[![BIN 划词翻译和三种窗口的折纸切换](docs/media/demo.gif)](https://github.com/HB-happy-hh/BIN/releases/tag/v0.5.1)
+https://github.com/user-attachments/assets/8e010bd6-c54f-4ce0-b567-e3ae3199798c
 
 **《关于相遇》** · 18.5 秒 · [下载 4K 120 fps](https://github.com/HB-happy-hh/BIN/releases/download/v0.5.1/BIN-4K120.mp4) · [下载 1440p 120 fps](https://github.com/HB-happy-hh/BIN/releases/download/v0.5.1/BIN-1440p120.mp4)
 
