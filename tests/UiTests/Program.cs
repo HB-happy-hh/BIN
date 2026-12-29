@@ -81,8 +81,13 @@ internal static partial class Program
         Click(popup.ExpandButton);
         popup.ApplyCardSize(350, 190, 1200, 900);
         Save(popup,0,0,"resize-small.png");
-        Check(popup.Body.ScrollableHeight > 0 && popup.Card.ActualWidth == 350 && popup.CopyButton.ActualWidth > 40,
-            "shrinking restores scrolling and keeps controls");
+        // At 125% scale, 350 DIP is 437.5 device pixels. WPF rounds the
+        // rendered size, but the requested logical size must remain unchanged.
+        double scale = VisualTreeHelper.GetDpi(popup.Card).DpiScaleX;
+        Check(popup.Body.ScrollableHeight > 0 && popup.Card.Width == 350 &&
+            Math.Abs(popup.Card.ActualWidth - 350) * scale <= .5001 && popup.CopyButton.ActualWidth > 40,
+            $"shrinking restores scrolling and keeps controls (width {popup.Card.ActualWidth} at {scale}x, " +
+            $"scroll range {popup.Body.ScrollableHeight}, copy width {popup.CopyButton.ActualWidth})");
         popup.Close();
     }
     static void CheckDisplayModes()
@@ -420,6 +425,76 @@ internal static partial class Program
         finally { home.ClosingApp=true; home.Close(); }
     }
 
+    static void CheckEnginePicker()
+    {
+        const string first="codex:gpt-demo", second="codex:gpt-mini";
+        ThinkingLevel[] levels=[ThinkingLevel.Low,ThinkingLevel.Medium,ThinkingLevel.High,ThinkingLevel.XHigh,ThinkingLevel.Max];
+        ModelNames.SetCodexModels([
+            new CodexModel(first,"GPT Demo",levels,ThinkingLevel.Medium,true),
+            new CodexModel(second,"GPT Mini",[ThinkingLevel.Low],ThinkingLevel.Low,false)
+        ]);
+        var popup = new Overlay();
+        int connections=0, modelChanges=0, requests=0;
+        bool codex=false;
+        string chosen="";
+        ThinkingLevel effort=ThinkingLevel.Off;
+        popup.EngineRequested+=useCodex=>{connections++;codex=useCodex;};
+        popup.ModelRequested+=(id,value)=>{modelChanges++;chosen=id;effort=value;};
+        popup.Translate+=()=>requests++;
+        popup.AlternateRequested+=()=>requests++;
+        try
+        {
+            Check(popup.EngineButton.IsEnabled && !popup.ChoiceButton.IsEnabled && !popup.ThinkingButton.IsEnabled &&
+                popup.EngineLabel.Text=="未选择" && popup.SettingsButton.Visibility==Visibility.Visible,
+                "a fresh install must be able to choose an engine without selecting a provider first");
+            Click(popup.CodexButton);
+            Check(connections==1 && codex && popup.EngineLabel.Text=="未选择" && requests==0,
+                "Codex setup must be requested before enabling the provider");
+            popup.Chip.Visibility=Visibility.Collapsed;
+            popup.Card.Visibility=Visibility.Visible;
+            popup.Original.Text="A sample.";
+            popup.Append("示例。");
+            popup.Finish(new TranslationPlan());
+            popup.ApplyModels(ModelNames.Pro,ThinkingLevel.Off,[ModelNames.Pro],true);
+            Click(popup.DeepSeekButton);
+            Click(popup.CodexButton); // No confirmation or ApplyModels: simulate cancellation.
+            Check(connections==2 && codex && popup.EngineLabel.Text=="DeepSeek" &&
+                popup.ChoiceLabel.Text==ModelNames.Full(ModelNames.Pro) && popup.Output.Text=="示例。" &&
+                popup.Original.Text=="A sample." && popup.CopyButton.IsEnabled && modelChanges==0 && requests==0,
+                "cancelling an engine change must preserve input, translation and existing model");
+
+            popup.ApplyModels(first,ThinkingLevel.Medium,[first,second,first,ModelNames.Pro],true);
+            Check(popup.EngineLabel.Text=="Codex" && popup.EngineLogo.Source!=null &&
+                popup.ChoiceLabel.Text=="GPT Demo" && popup.LevelLabel.Text=="中" &&
+                popup.ChoiceButton.IsEnabled && popup.ThinkingButton.IsEnabled &&
+                popup.ModelOptions.Children.Count==2 && popup.LevelOptions.Children.Count==levels.Length &&
+                AutomationProperties.GetItemStatus(popup.CodexButton)=="已选中" &&
+                AutomationProperties.GetItemStatus(popup.DeepSeekButton)=="",
+                "Codex picker should show only the active provider's models and supported effort levels");
+            SavePicker(popup.ModelPopup,"codex-menu.png");
+            SavePicker(popup.EnginePopup,"codex-engine.png");
+            SavePicker(popup.ChoicePopup,"codex-models.png");
+            SavePicker(popup.EffortPopup,"codex-effort.png");
+            var prior=(Button)popup.LevelOptions.Children[3];
+            Click(popup.CodexButton);
+            Click((Button)popup.ModelOptions.Children[0]);
+            Click((Button)popup.LevelOptions.Children[1]);
+            Check(connections==2 && modelChanges==0,"reselecting a current value must not change providers or request translation");
+            Click(prior);
+            Check(chosen==first && effort==ThinkingLevel.XHigh && modelChanges==1 &&
+                AutomationProperties.GetHelpText(prior)=="Extra High", "Codex-specific effort choice");
+            Click((Button)popup.ModelOptions.Children[1]);
+            Check(chosen==second && modelChanges==2, "selecting a Codex model must only request the new model");
+            popup.ApplyModels(second,ThinkingLevel.Low,[first,second],true);
+            Click(prior);
+            Click(popup.DeepSeekButton);
+            Check(!codex && connections==3 && modelChanges==2 && popup.LevelOptions.Children.Count==1 &&
+                popup.Output.Text=="示例。" && popup.AlternateButton.Visibility==Visibility.Visible && requests==0,
+                "changing the engine or model must not reuse old menu choices, reset the result or retranslate");
+        }
+        finally { popup.Close(); ModelNames.SetCodexModels([]); }
+    }
+
     // Exercise native placement and sizing without any desktop input, focus or capture.
     // This is separate from the private-desktop drag tests, which require mouse capture.
     static void CheckNativeMenus()
@@ -427,7 +502,7 @@ internal static partial class Program
         static Overlay TransparentWindow()
         {
             var o = new Overlay { Opacity=0, IsHitTestVisible=false, ShowActivated=false };
-            foreach (var menu in new[] { o.ModelPopup, o.EffortPopup })
+            foreach (var menu in new[] { o.ModelPopup, o.EnginePopup, o.ChoicePopup, o.EffortPopup })
             {
                 menu.Child.Opacity=0;
                 menu.Child.IsHitTestVisible=false;
@@ -450,7 +525,9 @@ internal static partial class Program
         {
             WindowStyle=WindowStyle.None, AllowsTransparency=true, Opacity=0, IsHitTestVisible=false,
             ShowActivated=false, ShowInTaskbar=false, WindowStartupLocation=WindowStartupLocation.Manual,
-            Left=-32000, Top=-32000
+            // Keep both hidden HWNDs on the primary monitor. The -32000 sentinel
+            // can activate a newly created window when WPF moves across DPI domains.
+            Left=SystemParameters.WorkArea.Left+12, Top=SystemParameters.WorkArea.Top+12
         };
         bool overlap=false;
         popup.IsVisibleChanged+=(_,_)=> overlap |= popup.IsVisible && home.IsVisible;
@@ -469,7 +546,7 @@ internal static partial class Program
             Flush(popup);
             Check(popup.IsPinned && !home.IsVisible && !popup.IsMini && !overlap &&
                 !popup.CopyButton.IsEnabled && !popup.IsActive && !popup.OriginalButton.IsVisible,
-                "an empty home must still be able to open a non-activating floating view");
+                $"empty home to floating view: pinned={popup.IsPinned}, home={home.IsVisible}, mini={popup.IsMini}, overlap={overlap}, copy={popup.CopyButton.IsEnabled}, active={popup.IsActive}, original={popup.OriginalButton.IsVisible}");
             var bottom = (FrameworkElement)popup.ResizeFrame.Children[6];
             var start = Bounds(popup);
             var initialCard = Bounds(popup.Card);
@@ -539,14 +616,25 @@ internal static partial class Program
                     menu.Handle!=new WindowInteropHelper(popup).Handle,"model menu needs a separate HWND");
                 var choices=Bounds(popup.PickerSurface);
                 Check(!choices.IntersectsWith(card) && Bounds(popup)==window,"model menu moved or covers the translation");
+                Click(popup.EngineButton);
+                Flush(popup);
+                Check(popup.EnginePopup.IsOpen && popup.EnginePopup.PlacementTarget==popup.EngineButton &&
+                    !popup.ChoicePopup.IsOpen && !popup.EffortPopup.IsOpen && popup.CodexButton.IsVisible &&
+                    !Bounds(popup.EngineOptions).IntersectsWith(choices),"engine submenu must open beside the first menu");
+                Click(popup.ChoiceButton);
+                Flush(popup);
+                Check(popup.ChoicePopup.IsOpen && popup.ChoicePopup.PlacementTarget==popup.ChoiceButton &&
+                    !popup.EnginePopup.IsOpen && !popup.EffortPopup.IsOpen && popup.ModelOptions.IsVisible &&
+                    !Bounds(popup.ModelOptions).IntersectsWith(choices),"model submenu must replace the engine submenu");
                 Click(popup.ThinkingButton);
                 Flush(popup);
                 Check(popup.EffortPopup.IsOpen && popup.EffortPopup.PlacementTarget==popup.ThinkingButton &&
+                    !popup.EnginePopup.IsOpen && !popup.ChoicePopup.IsOpen &&
                     PresentationSource.FromVisual(popup.LevelOptions)!=PresentationSource.FromVisual(popup.ModelPanel),
                     "missing side menu or anchor");
                 Check(!Bounds(popup.LevelOptions).IntersectsWith(choices) && !popup.IsActive && !chip.IsActive,
                     "level menu overlaps the choices or stole focus");
-                Check(popup.CloseMenus() && !popup.ModelPopup.IsOpen && !popup.EffortPopup.IsOpen,
+                Check(popup.CloseMenus() && !popup.AnyMenuOpen,
                     "both menus should dismiss together");
                 Click(popup.MiniButton);
                 Flush(popup);
@@ -612,6 +700,13 @@ internal static partial class Program
             return;
         }
         var app=new TestApplication();
+        if (Array.IndexOf(args, "--expand-home") >= 0)
+        {
+            CheckExpandToHome();
+            Console.WriteLine($"Expand checks passed: {passed}");
+            app.Shutdown();
+            return;
+        }
         if (Array.IndexOf(args,"--width-fit") >= 0)
         {
             CheckWidthFit();
@@ -629,6 +724,7 @@ internal static partial class Program
         CheckHomeCopy();
         CheckCloudControls();
         CheckDisplayModes();
+        CheckEnginePicker();
         CheckMiniReading();
         CheckMiniPlacement();
         CheckSelectionTransfer();
@@ -639,15 +735,16 @@ internal static partial class Program
         CheckReleaseHandoff();
         if (Array.IndexOf(args,"--native-menus")>=0)
         {
+            // Run the no-activation assertions before tests that explicitly focus owned windows.
+            CheckNativeMenus();
+            CheckExpandToHome();
             CheckSettingsFold();
             CheckSelectionWithSettings();
-            CheckNativeMenus();
             CheckMiniAnchoring();
             CheckSettingsMenus();
             CheckContinuousResize();
             CheckWidthFit();
             CheckFoldModes();
-            CheckExpandToHome();
         }
         Console.WriteLine($"UI checks passed: {passed}. No visible desktop UI or mouse input.");
         app.Shutdown();

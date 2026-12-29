@@ -15,6 +15,7 @@ internal sealed class SelectionTranslation
 {
     private readonly TranslationSession session = new();
     private CancellationTokenSource? pending;
+    private TranslationHistory? previousResult;
     private Overlay? overlay;
     private Overlay.ViewSizes? overlaySizes;
     private Home? home;
@@ -22,6 +23,7 @@ internal sealed class SelectionTranslation
     internal bool Submitted { get; private set; }
     internal bool Busy => pending != null;
     internal bool NeedsTranslation => session.NeedsTranslation;
+    internal bool NeedsTranslationFor(TranslationPreferences next) => session.NeedsTranslationFor(next);
 
     internal SelectionTranslation(Overlay view, SelectionRange? source = null)
     {
@@ -71,10 +73,33 @@ internal sealed class SelectionTranslation
         work?.Cancel();
     }
 
+    // Keep only complete, same-selection answers. A failed retranslation must
+    // not replace a usable result with partial output or advance the replay cache.
+    internal bool RestorePrevious(string message)
+    {
+        if (previousResult is not { } history) return false;
+        previousResult = null;
+        session.RestoreReload(history);
+        var last = history.ShowingAlternative ? history.Alternative ?? history.First : history.First;
+        if (home != null)
+        {
+            home.Finish(last);
+            home.TranslateButton.Content = "重译";
+            home.Message.Text = message;
+        }
+        else
+        {
+            overlay!.Finish(last);
+            overlay.Status(message);
+        }
+        return true;
+    }
+
     internal async Task RunAsync(TranslationEngines engines, TranslationPreferences options, string text,
         string? context, Func<CancellationToken, Task<string?>>? readContext = null)
     {
         if (Busy) return;
+        previousResult = session.CaptureReload();
         Submitted = true;
         var dispatcher = home?.Dispatcher ?? overlay!.Dispatcher;
         using var work = new CancellationTokenSource();
@@ -109,6 +134,7 @@ internal sealed class SelectionTranslation
             token.ThrowIfCancellationRequested();
             previewing = false; // No late preview may overwrite the completed response.
             var complete = session.Complete(plan, answer.ToString());
+            previousResult = null;
             if (home == null) overlay!.Finish(complete);
             else home.Finish(complete);
         }
@@ -116,6 +142,8 @@ internal sealed class SelectionTranslation
         catch (InvalidOperationException ex)
         {
             if (token.IsCancellationRequested) return;
+            previewing = false;
+            if (RestorePrevious(ex.Message)) return;
             if (home == null) overlay!.Error(ex.Message);
             else home.Error(ex.Message);
         }

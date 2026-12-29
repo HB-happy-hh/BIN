@@ -103,7 +103,11 @@ public partial class Home : Window
     internal void ApplyPreferences(TranslationPreferences value)
     {
         if (value.Model != preferences.Model || value.Thinking != preferences.Thinking)
-            ResetTranslation();
+        {
+            // A selection changes only the next request. Do not replay or discard a finished result.
+            if (translation?.Busy == true) Cancel(keepPrevious: true);
+            if (!HasResult) ClearResult();
+        }
         preferences = value;
     }
 
@@ -157,8 +161,8 @@ public partial class Home : Window
         HasResult = view.CopyButton.IsEnabled;
         Message.Foreground = view.Message.Foreground;
         Message.Text = active.Submitted && view.Message.Visibility == Visibility.Visible ? view.Message.Text : "";
-        if (active.Submitted && (!engines.Configured || !preferences.IsCloud))
-            Message.Text = "请在设置中配置 API Key 并选择翻译模型。";
+        if (active.Submitted && !HasResult && !engines.CanTranslate(preferences))
+            Message.Text = "请在设置中选择翻译引擎和模型。";
         TranslateButton.Content = active.Busy ? "取消翻译" : HasResult ? "重译"
             : active.Submitted && view.RetryButton.Visibility == Visibility.Visible ? "重试" : "翻译";
         view.Reset();
@@ -210,10 +214,11 @@ public partial class Home : Window
         HasResult = false;
         ReplyScroller.ScrollToHome();
     }
-    internal void Cancel()
+    internal void Cancel(bool keepPrevious = false)
     {
         if (translation is not { Busy: true } active) return;
         active.Cancel();
+        if (keepPrevious && active.RestorePrevious("")) return;
         Result.Text = Detail.Text = "";
         Message.Text = "翻译已取消";
         TranslateButton.Content = "重试";
@@ -225,12 +230,12 @@ public partial class Home : Window
     private async Task SubmitAsync()
     {
         if (paused) return;
-        if (translation is { Busy: true }) { Cancel(); return; }
-        ClearResult(newInput: false);
-        Message.Foreground = (Brush)FindResource("Muted");
+        if (translation is { Busy: true }) { Cancel(keepPrevious: true); return; }
         if (InputWarning(Entry.Text) is { } warning) { Message.Text = warning; return; }
         var text = Entry.Text.Trim();
-        if (!engines.Configured || !preferences.IsCloud) { SettingsRequested?.Invoke(null); return; }
+        if (!engines.CanTranslate(preferences)) { SettingsRequested?.Invoke(null); return; }
+        ClearResult(newInput: false);
+        Message.Foreground = (Brush)FindResource("Muted");
         translation ??= new SelectionTranslation(this);
         TranslateButton.Content = "取消翻译";
         Message.Text = TranslationEngines.WaitingMessage;

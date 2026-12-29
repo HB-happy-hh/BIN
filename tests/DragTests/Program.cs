@@ -314,12 +314,31 @@ internal static class Program
             var open = Read(window);
             Check(CloseTo(full,open) && full.Right==open.Right && full.Bottom==open.Bottom && !popup.IsDragging,
                 "model menu moved or resized the overlay");
+            int engines = 0;
+            popup.EngineRequested += codex => { if (codex) engines++; };
+            Click(popup.EngineButton);
+            Flush(popup);
+            Check(popup.EnginePopup.IsOpen && popup.CodexButton.IsVisible && !popup.ChoicePopup.IsOpen &&
+                !popup.EffortPopup.IsOpen && changes==0, "engine branch should open without selecting a new provider");
+            Click(popup.CodexButton);
+            Flush(popup);
+            Check(engines==1 && !popup.AnyMenuOpen && popup.EngineLabel.Text=="DeepSeek" &&
+                popup.Output.Text=="第三段。" && popup.Original.Text==third.RawText && copies==1 &&
+                translations==0 && retranslations==1 && changes==0, "unconfirmed Codex selection disturbed the current translation");
+            Click(popup.ModelButton);
+            Flush(popup);
+            Click(popup.ChoiceButton);
+            Flush(popup);
+            Check(popup.ChoicePopup.IsOpen && popup.ChoicePopup.PlacementTarget == popup.ChoiceButton &&
+                !popup.EnginePopup.IsOpen && !popup.EffortPopup.IsOpen, "model branch needs its own picker");
             Check(popup.ModelOptions.Children.Count == 2 &&
                 popup.ModelOptions.Children[0] is ButtonBase { IsVisible: true, Tag: ModelNames.Flash } &&
                 popup.ModelOptions.Children[1] is ButtonBase { IsVisible: true, Tag: ModelNames.Pro }, "unexpected model choices");
             Click((ButtonBase)popup.ModelOptions.Children[0]);
             Flush(popup);
-            Check(changes == 1 && popup.ModelLabel.Text == "模型" && !popup.ModelPopup.IsOpen, "model did not change");
+            Check(changes == 1 && popup.ModelLabel.Text == "模型" && !popup.AnyMenuOpen &&
+                popup.Output.Text=="第三段。" && popup.Original.Text==third.RawText && translations==0 &&
+                retranslations==1 && popup.CopyButton.IsEnabled, "model change must retain the translation without submitting it");
             Click(popup.ModelButton);
             Flush(popup);
             Click(popup.ThinkingButton);

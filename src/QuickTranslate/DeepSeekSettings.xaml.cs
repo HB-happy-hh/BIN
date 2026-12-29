@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -25,14 +26,32 @@ internal partial class DeepSeekSettings : Window
     private CancellationTokenSource? checking;
     private bool replacingKey;
     private ContextMenu? activeMenu;
-    private int? dismissedByPress;
+    private (Button Owner, int Timestamp)? dismissedByPress;
     internal bool ModelsVerified { get; private set; }
     internal event Action? CredentialChanged;
+
+    private enum Engine { None, DeepSeek, Codex }
+    private Engine engine;
+    private bool closing;
+
+    private Engine InitialEngine(TranslationPreferences saved) => saved.IsCodex ? Engine.Codex :
+        saved.IsCloud || engines.Configured || engines.KeyError != null ? Engine.DeepSeek : Engine.None;
+
+    private bool UsingCodex => engine == Engine.Codex;
+    private string[] Models => engine switch
+    {
+        Engine.Codex => engines.CodexModels,
+        Engine.DeepSeek => engines.Models,
+        _ => []
+    };
+    private bool Ready => UsingCodex ? engines.CodexReady : engine == Engine.DeepSeek && engines.Configured;
+    private bool Selected => Ready && Models.Contains(Draft.Model);
 
     internal bool CanReload(TranslationPreferences saved, bool paused)
     {
         using var key = KeyEntry.SecurePassword;
-        return activeMenu?.IsOpen != true && !replacingKey && checking == null && key.Length == 0 && Feedback.Text.Length == 0 &&
+        return !CodexConnectionDialog.IsOpen && activeMenu?.IsOpen != true && !replacingKey &&
+            checking == null && key.Length == 0 && Feedback.Text.Length == 0 && engine == InitialEngine(saved) &&
             Draft == saved && ContextOption.IsChecked == saved.CloudContext && SelectionEnabled != paused;
     }
 
@@ -40,13 +59,15 @@ internal partial class DeepSeekSettings : Window
     {
         this.engines = engines;
         Draft = initial ?? new();
-        if (requested != null) Draft = Draft.SelectModel(requested);
+        if (ModelNames.IsCloudId(requested)) Draft = Draft.SelectModel(requested!);
+        engine = InitialEngine(Draft);
         InitializeComponent();
         initialSelectionEnabled = !paused;
         SelectionOption.IsChecked = initialSelectionEnabled;
         SelectionOption.Checked += (_, _) => UpdateKeyInput();
         SelectionOption.Unchecked += (_, _) => UpdateKeyInput();
-        ContextOption.IsChecked = Draft.CloudContext;
+        ContextOption.IsChecked = Draft.IsCodex == UsingCodex && Draft.CloudContext;
+        if (requested == "deepseek") SelectDeepSeek();
         SourceInitialized += (_, _) => AttachToOwner();
         Done.Click += (_, _) => Close();
         PreviewKeyDown += (_, e) =>
@@ -57,9 +78,22 @@ internal partial class DeepSeekSettings : Window
             else if (replacingKey) CancelReplacement();
             else Close();
         };
-        Loaded += (_, _) => { if (!engines.Configured) KeyEntry.Focus(); };
-        InitializeModelPicker();
-        InitializeThinkingOptions();
+        Loaded += async (_, _) =>
+        {
+            if (requested == "codex" || (UsingCodex && !engines.CodexReady))
+            {
+                // Opening from the floating menu can coincide with the settings animation.
+                await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+                if (!closing && IsVisible) await SelectCodexAsync(interactive: requested == "codex");
+            }
+            else if (requested == "deepseek" && engines.Configured && engines.Models.Length == 0)
+                await CheckAsync(false);
+            else if (engine == Engine.None) EngineOption.Focus();
+            else if (KeyField.Visibility == Visibility.Visible) KeyEntry.Focus();
+        };
+        InitializePicker(EngineOption, CreateEngineMenu);
+        InitializePicker(ModelOption, CreateModelMenu);
+        InitializePicker(ThinkingOption, CreateThinkingMenu);
         KeyEntry.PasswordChanged += (_, _) =>
         {
             Report("");
@@ -94,7 +128,7 @@ internal partial class DeepSeekSettings : Window
             catch (Exception) { Report("请在浏览器中访问 platform.deepseek.com/api_keys。", true); }
         };
         Update();
-        if (engines.KeyError != null) Report(engines.KeyError, true);
+        if (engine == Engine.DeepSeek && engines.KeyError != null) Report(engines.KeyError, true);
     }
 
     internal void CloseImmediately()
@@ -107,6 +141,7 @@ internal partial class DeepSeekSettings : Window
     {
         base.OnClosing(e);
         if (e.Cancel) return;
+        closing = true;
         if (activeMenu != null) activeMenu.IsOpen = false;
         checking?.Cancel();
         if (Confirmed && IsVisible && Owner is Home { IsVisible: true, WindowState: not WindowState.Minimized } home)
@@ -141,18 +176,36 @@ internal partial class DeepSeekSettings : Window
 
     private void Update()
     {
+        bool deepSeek = engine == Engine.DeepSeek;
         bool configured = engines.Configured;
-        bool showStatus = configured && !replacingKey;
+        bool showStatus = deepSeek && configured && !replacingKey;
+        bool showEditor = deepSeek && !showStatus;
+        // Switching engines adds or removes the key row, but leave a manually resized window alone.
+        if (Height is 412 or 464)
+        {
+            double desired = deepSeek ? 464 : 412;
+            if (Owner is { IsVisible: true } owner)
+            {
+                var area = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(owner).Handle).WorkingArea;
+                desired = Math.Min(desired, area.Height / VisualTreeHelper.GetDpi(owner).DpiScaleY);
+            }
+            Height = desired;
+        }
+        EngineText.Text = engine == Engine.None ? "请选择翻译引擎" : engine.ToString();
+        AutomationProperties.SetItemStatus(EngineOption, EngineText.Text);
+        if (engine != Engine.None) SetEngineIcon(EngineIcon, engine);
+        EngineIcon.Visibility = engine == Engine.None ? Visibility.Collapsed : Visibility.Visible;
+        EngineOption.IsEnabled = checking == null;
+        KeySection.Visibility = deepSeek ? Visibility.Visible : Visibility.Collapsed;
         KeyState.Text = configured ? "已配置" : engines.KeyError != null ? "读取失败" : "未配置";
         ConfiguredKey.Visibility = KeyState.Visibility = ChangeKey.Visibility = showStatus ? Visibility.Visible : Visibility.Collapsed;
-        KeyEditor.Visibility = KeyField.Visibility = Verify.Visibility = showStatus ? Visibility.Collapsed : Visibility.Visible;
-        Verify.IsDefault = !showStatus;
-        SaveSettings.IsDefault = showStatus;
-        GetKey.Visibility = !configured && engines.KeyError == null ? Visibility.Visible : Visibility.Collapsed;
+        KeyEditor.Visibility = KeyField.Visibility = Verify.Visibility = showEditor ? Visibility.Visible : Visibility.Collapsed;
+        Verify.IsDefault = showEditor;
+        SaveSettings.IsDefault = !showEditor;
+        GetKey.Visibility = deepSeek && !configured && engines.KeyError == null ? Visibility.Visible : Visibility.Collapsed;
         KeyPlaceholder.Text = replacingKey ? "粘贴新密钥" : "粘贴密钥";
         CancelChange.Visibility = replacingKey ? Visibility.Visible : Visibility.Collapsed;
         KeyEntry.IsEnabled = Verify.IsEnabled = ChangeKey.IsEnabled = checking == null;
-        UpdateKeyInput();
         ReloadModels();
     }
 
@@ -160,10 +213,8 @@ internal partial class DeepSeekSettings : Window
     {
         using var key = KeyEntry.SecurePassword;
         KeyPlaceholder.Visibility = key.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        KeyHint.Visibility = Feedback.Text.Length == 0 ? GetKey.Visibility : Visibility.Collapsed;
-        // Before setup, the selection switch is the only preference that can change.
         SaveSettings.IsEnabled = checking == null && !replacingKey && key.Length == 0 &&
-            (engines.Configured || SelectionEnabled != initialSelectionEnabled);
+            (Selected || (!Draft.IsCloud && SelectionEnabled != initialSelectionEnabled));
     }
 
     private void AttachToOwner()
@@ -248,90 +299,139 @@ internal partial class DeepSeekSettings : Window
 
     internal void ReloadModels()
     {
-        bool selected = engines.Models.Contains(Draft.Model);
-        ModelOption.IsEnabled = checking == null && engines.Configured && (!replacingKey || engines.Models.Length > 0);
+        bool selected = Selected;
+        ModelOption.IsEnabled = checking == null && Ready && (!replacingKey || Models.Length > 0);
         ModelTitle.Opacity = ModelOption.IsEnabled ? 1 : .55;
         ModelText.Text = ModelNames.Full(selected ? Draft.Model : "");
         AutomationProperties.SetItemStatus(ModelOption, ModelText.Text);
-        ThinkingOption.IsEnabled = ContextOption.IsEnabled = checking == null && selected;
+        ContextOption.IsEnabled = checking == null && selected;
+        ThinkingOption.IsEnabled = ContextOption.IsEnabled && ModelNames.Levels(Draft.Model).Length > 0;
         ThinkingTitle.Opacity = ThinkingOption.IsEnabled ? 1 : .55;
-        var level = selected ? Draft.Thinking : ThinkingLevel.Off;
-        foreach (RadioButton option in ThinkingOption.Children)
-            option.IsChecked = Equals(option.Tag, level);
-        AutomationProperties.SetItemStatus(ThinkingOption, ModelNames.LevelLabel(level));
+        ThinkingText.Text = selected && ModelNames.Levels(Draft.Model).Length > 0
+            ? ModelNames.LevelLabel(Draft.Thinking, Draft.Model) : "—";
+        AutomationProperties.SetItemStatus(ThinkingOption, ThinkingText.Text);
+        UpdateKeyInput();
     }
 
-    private void InitializeThinkingOptions()
+    private static void SetEngineIcon(Image image, Engine type)
     {
-        foreach (var level in Enum.GetValues<ThinkingLevel>())
+        bool codex = type == Engine.Codex;
+        image.Width = image.Height = codex ? 26 : 21;
+        image.Margin = codex ? new Thickness(-2, 0, 5, 0) : new Thickness(0, 0, 8, 0);
+        image.Source = codex ? CodexIcon : DeepSeekIcon;
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+    }
+
+    private static readonly BitmapImage CodexIcon = new(new Uri("pack://application:,,,/BIN;component/Assets/Codex.png"));
+    private static readonly BitmapImage DeepSeekIcon = new(new Uri("pack://application:,,,/BIN;component/Assets/DeepSeek.ico"));
+
+    private void RememberContext()
+    {
+        if (Draft.IsCloud && Draft.IsCodex == UsingCodex)
+            Draft = Draft with { CloudContext = ContextOption.IsChecked == true };
+    }
+
+    private void SelectDeepSeek()
+    {
+        if (engine != Engine.DeepSeek)
         {
-            var option = new RadioButton
-            {
-                Content = ModelNames.LevelLabel(level), Tag = level, IsTabStop = false,
-                Style = (Style)FindResource("ThinkingSegment")
-            };
-            option.Checked += (_, _) =>
-            {
-                option.IsTabStop = true;
-                if (!ThinkingOption.IsEnabled || Draft.Thinking == level) return;
-                Draft = Draft.WithThinking(level);
-                AutomationProperties.SetItemStatus(ThinkingOption, ModelNames.LevelLabel(level));
-            };
-            option.Unchecked += (_, _) => option.IsTabStop = false;
-            // Star columns distribute leftover physical pixels at fractional DPI
-            // instead of independently rounding each segment to the same width.
-            Grid.SetColumn(option, ThinkingOption.ColumnDefinitions.Count);
-            ThinkingOption.ColumnDefinitions.Add(new ColumnDefinition());
-            ThinkingOption.Children.Add(option);
+            RememberContext();
+            engine = Engine.DeepSeek;
+            RestoreDeepSeekModel();
+            ContextOption.IsChecked = !Draft.IsCodex && Draft.CloudContext;
         }
-        ThinkingOption.PreviewKeyDown += (_, e) =>
-        {
-            if (e.OriginalSource is not RadioButton current || Keyboard.Modifiers != ModifierKeys.None) return;
-            var options = ThinkingOption.Children;
-            int index = options.IndexOf(current);
-            int next = e.Key switch
-            {
-                Key.Left or Key.Up => (index + options.Count - 1) % options.Count,
-                Key.Right or Key.Down => (index + 1) % options.Count,
-                Key.Home => 0,
-                Key.End => options.Count - 1,
-                _ => -1
-            };
-            if (next < 0) return;
-            e.Handled = true;
-            var option = (RadioButton)options[next];
-            option.IsChecked = true;
-            option.Focus();
-        };
+        Report(engines.KeyError ?? "", engines.KeyError != null);
+        Update();
+        if (KeyField.IsVisible) KeyEntry.Focus();
     }
 
-    private void InitializeModelPicker()
+    private void RestoreDeepSeekModel()
     {
-        ModelOption.PreviewMouseLeftButtonDown += (_, e) =>
+        // An existing key can have an empty model history, e.g. if it was verified
+        // without saving the settings. Never guess a replacement for a removed model.
+        if (!Draft.IsCodex || !engines.Configured) return;
+        var previous = Draft.RememberedModel(false);
+        if (previous.Length == 0 && engines.Models.Length > 0) previous = engines.Models[0];
+        if (!engines.Models.Contains(previous)) return;
+        Draft = Draft.SelectModel(previous);
+        ContextOption.IsChecked = Draft.CloudContext;
+    }
+
+    private async Task SelectCodexAsync(bool refresh = false, bool interactive = true)
+    {
+        if (checking != null || closing) return;
+        if (!Draft.CodexApproved && !engines.CodexReady)
         {
-            // WPF dismisses a captured menu on press, before the underlying button's Click.
-            if (dismissedByPress == e.Timestamp) e.Handled = true;
+            if (!IsVisible || !CodexConnectionDialog.Confirm(this) || closing) return;
+        }
+        using var job = checking = new CancellationTokenSource();
+        try
+        {
+            if (!engines.CodexReady || refresh)
+            {
+                Update();
+                Report(interactive ? "正在连接 Codex，如打开浏览器请完成授权…" : "正在连接 Codex…");
+                await engines.ConnectCodexAsync(job.Token, interactive);
+            }
+            if (job.IsCancellationRequested) return;
+            if (!engines.CodexReady || engines.CodexModels.Length == 0)
+                throw new InvalidOperationException("没有可用的 Codex 模型。");
+            RememberContext();
+            var previous = Draft.RememberedModel(true);
+            string model = previous.Length > 0 ? previous : engines.CodexDefault;
+            // Do not silently replace an existing model that disappeared from this account.
+            if (previous.Length == 0 && !engines.CodexModels.Contains(model)) model = engines.CodexModels[0];
+            var next = Draft.SelectModel(model);
+            engine = Engine.Codex;
+            replacingKey = false;
+            KeyEntry.Clear();
+            Draft = next;
+            ContextOption.IsChecked = Draft.CloudContext;
+            Report(Selected ? "" : "原模型不可用，请重新选择翻译模型。");
+        }
+        catch (OperationCanceledException)
+        {
+            if (!job.IsCancellationRequested) Report("Codex 连接已取消，请重新选择 Codex。", true, highlightKey: false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            if (!job.IsCancellationRequested)
+                Report(ex.Message.Contains("Codex") ? ex.Message : "Codex 连接失败。" + ex.Message, true, highlightKey: false);
+        }
+        finally
+        {
+            checking = null;
+            if (!closing) Update();
+        }
+    }
+
+    private void InitializePicker(Button owner, Func<ContextMenu> create)
+    {
+        owner.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            // The captured menu dismisses on press, before its owner's Click.
+            if (dismissedByPress == (owner, e.Timestamp)) e.Handled = true;
             dismissedByPress = null;
         };
-        ModelOption.Click += (_, _) =>
+        owner.Click += (_, _) =>
         {
             if (activeMenu is { IsOpen: true } previous)
             {
                 previous.IsOpen = false;
-                return;
+                if (previous.PlacementTarget == owner) return;
             }
-            var menu = activeMenu = CreateModelMenu();
+            var menu = activeMenu = create();
             menu.Closed += (_, _) => { if (activeMenu == menu) activeMenu = null; };
             menu.IsOpen = true;
         };
     }
 
-    internal ContextMenu CreateModelMenu()
+    private ContextMenu CreateMenu(Button owner)
     {
         var menu = new ContextMenu
         {
-            PlacementTarget = ModelOption, Placement = PlacementMode.Custom,
-            Width = Math.Max(210, ModelOption.ActualWidth + 10), Style = (Style)FindResource("ChoiceMenu"),
+            PlacementTarget = owner, Placement = PlacementMode.Custom,
+            Width = Math.Max(210, owner.ActualWidth + 10), Style = (Style)FindResource("ChoiceMenu"),
             CustomPopupPlacementCallback = (size, anchor, _) =>
             [
                 new CustomPopupPlacement(new Point(anchor.Width - size.Width + 5, anchor.Height - 4), PopupPrimaryAxis.Horizontal),
@@ -340,17 +440,76 @@ internal partial class DeepSeekSettings : Window
         };
         menu.AddHandler(Mouse.PreviewMouseDownOutsideCapturedElementEvent, new MouseButtonEventHandler((_, e) =>
         {
-            if (e.ChangedButton == MouseButton.Left) dismissedByPress = e.Timestamp;
+            if (e.ChangedButton == MouseButton.Left) dismissedByPress = (owner, e.Timestamp);
         }), handledEventsToo: true);
-        if (!engines.Configured) return menu;
-        foreach (var id in engines.Models)
+        return menu;
+    }
+
+    internal ContextMenu CreateEngineMenu()
+    {
+        var menu = CreateMenu(EngineOption);
+        foreach (var type in new[] { Engine.Codex, Engine.DeepSeek })
+        {
+            var image = new Image();
+            SetEngineIcon(image, type);
+            var item = new MenuItem
+            {
+                Header = type.ToString(), Icon = image, Tag = type == Engine.Codex ? "codex" : "deepseek",
+                InputGestureText = type == Engine.Codex ? "ChatGPT 账号" : "API Key",
+                IsChecked = engine == type, MinHeight = 42
+            };
+            item.Click += async (_, _) =>
+            {
+                if (checking != null || closing) return;
+                if (type == Engine.Codex)
+                {
+                    if (!UsingCodex || !engines.CodexReady) await SelectCodexAsync();
+                }
+                else
+                {
+                    SelectDeepSeek();
+                    if (engines.Configured && engines.Models.Length == 0 && !replacingKey) await CheckAsync(false);
+                }
+            };
+            menu.Items.Add(item);
+        }
+        return menu;
+    }
+
+    internal ContextMenu CreateThinkingMenu()
+    {
+        var menu = CreateMenu(ThinkingOption);
+        if (!Selected) return menu;
+        var model = Draft.Model;
+        foreach (var level in ModelNames.Levels(model))
+        {
+            var item = new MenuItem { Header = ModelNames.LevelLabel(level, model), Tag = level, IsChecked = level == Draft.Thinking };
+            item.Click += (_, _) =>
+            {
+                if (checking != null || !Selected || model != Draft.Model) return;
+                Draft = Draft.WithThinking(level);
+                ReloadModels();
+            };
+            menu.Items.Add(item);
+        }
+        return menu;
+    }
+
+    internal ContextMenu CreateModelMenu()
+    {
+        var menu = CreateMenu(ModelOption);
+        if (!Ready) return menu;
+        var original = engine;
+        foreach (var id in Models)
         {
             var choice = new MenuItem { Header = ModelNames.Full(id), Tag = id, IsChecked = id == Draft.Model };
             choice.Click += (_, _) =>
             {
                 // A startup refresh may have changed the account list while the menu was open.
-                if (checking != null || !engines.Models.Contains(id)) return;
+                if (checking != null || original != engine || !Models.Contains(id)) return;
+                RememberContext();
                 Draft = Draft.SelectModel(id);
+                ContextOption.IsChecked = Draft.CloudContext;
                 if (!replacingKey) Report("");
                 ReloadModels();
             };
@@ -360,7 +519,12 @@ internal partial class DeepSeekSettings : Window
         {
             if (menu.Items.Count != 0) menu.Items.Add(new Separator { Style = (Style)FindResource("ChoiceDivider") });
             var refresh = new MenuItem { Header = "刷新模型" };
-            refresh.Click += async (_, _) => await CheckAsync(false);
+            refresh.Click += async (_, _) =>
+            {
+                if (original != engine) return;
+                if (UsingCodex) await SelectCodexAsync(refresh: true);
+                else await CheckAsync(false);
+            };
             menu.Items.Add(refresh);
         }
         return menu;
@@ -369,7 +533,7 @@ internal partial class DeepSeekSettings : Window
     private void Confirm()
     {
         if (!SaveSettings.IsEnabled) return;
-        if (engines.Configured && !engines.Models.Contains(Draft.Model))
+        if (Draft.IsCloud && !Selected)
         {
             Report("请选择翻译模型。");
             return;
@@ -379,20 +543,19 @@ internal partial class DeepSeekSettings : Window
         Close();
     }
 
-    private void Report(string text, bool error = false)
+    private void Report(string text, bool error = false, bool highlightKey = true)
     {
         Feedback.Foreground = (Brush)FindResource(error ? "KeyErrorBrush" : "Muted");
         Feedback.Text = text;
         Feedback.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        KeyHint.Visibility = text.Length == 0 ? GetKey.Visibility : Visibility.Collapsed;
-        if (error && KeyField.Visibility == Visibility.Visible) KeyField.BorderBrush = (Brush)FindResource("KeyErrorBorder");
+        if (error && highlightKey && KeyField.Visibility == Visibility.Visible) KeyField.BorderBrush = (Brush)FindResource("KeyErrorBorder");
         else KeyField.ClearValue(Border.BorderBrushProperty);
-        if (error && IsLoaded) Dispatcher.InvokeAsync(() => KeySection.BringIntoView(), DispatcherPriority.Loaded);
+        if (error && IsLoaded) Dispatcher.InvokeAsync(() => Feedback.BringIntoView(), DispatcherPriority.Loaded);
     }
 
     private async Task CheckAsync(bool save)
     {
-        if (checking != null) return;
+        if (checking != null || engine != Engine.DeepSeek || closing) return;
         using var job = checking = new CancellationTokenSource();
         Update();
         Report(save ? "正在验证密钥…" : "正在刷新模型列表…");
@@ -407,10 +570,14 @@ internal partial class DeepSeekSettings : Window
                 KeyEntry.Clear();
                 CredentialChanged?.Invoke();
                 ContextOption.IsChecked = false;
-                Draft = Draft with { CloudContext = false };
+                Draft = Draft.WithoutDeepSeekContext();
                 Report(engines.Models.Contains(Draft.Model) ? "" : "密钥已保存，请选择翻译模型。");
             }
-            else Report("已更新模型列表。");
+            else
+            {
+                RestoreDeepSeekModel();
+                Report(Selected ? "" : "请选择翻译模型。");
+            }
         }
         catch (OperationCanceledException) { }
         catch (InvalidOperationException e)

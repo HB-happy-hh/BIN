@@ -90,8 +90,49 @@
             <Setter Property="FontFamily" Value="{StaticResource FloatingFont}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Focusable" Value="False"/>
-            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="MinHeight" Value="38"/>
         </Style>
+        <BitmapImage x:Key="CodexIcon" UriSource="/BIN;component/Assets/Codex.png" DecodePixelWidth="104"/>
+        <BitmapImage x:Key="DeepSeekIcon" UriSource="/BIN;component/Assets/DeepSeek.ico" DecodePixelWidth="84"/>
+        <Style x:Key="MenuRow" TargetType="Button" BasedOn="{StaticResource Action}">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="MinHeight" Value="41"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        </Style>
+        <Style x:Key="RowArrow" TargetType="Path" BasedOn="{StaticResource Glyph}">
+            <Setter Property="Data" Value="M1,1 L5,5 1,9"/>
+            <Setter Property="DockPanel.Dock" Value="Right"/>
+            <Setter Property="Margin" Value="10,0,1,0"/>
+        </Style>
+        <Style x:Key="RowValue" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextAlignment" Value="Right"/>
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <Style x:Key="RowTick" TargetType="Path" BasedOn="{StaticResource Glyph}">
+            <Setter Property="DockPanel.Dock" Value="Right"/>
+            <Setter Property="Data" Value="{DynamicResource TickGlyph}"/>
+            <Setter Property="Margin" Value="10,0,1,0"/>
+            <Setter Property="StrokeThickness" Value="1.8"/>
+            <Setter Property="Visibility" Value="Hidden"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Path=(AutomationProperties.ItemStatus), RelativeSource={RelativeSource AncestorType=Button}}" Value="已选中">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <DataTemplate x:Key="CodexEffort">
+            <DockPanel>
+                <Path Style="{StaticResource RowTick}"/>
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                <TextBlock Text="{Binding Path=(AutomationProperties.HelpText), RelativeSource={RelativeSource AncestorType=Button}}"
+                           Style="{StaticResource RowValue}" TextAlignment="Left" FontSize="12"/>
+            </DockPanel>
+        </DataTemplate>
 
         <Style x:Key="ReadingScrollBar" TargetType="ScrollBar">
             <Setter Property="Width" Value="10"/>
@@ -349,32 +390,41 @@
             <Border Grid.Row="2" Grid.Column="1" Background="Transparent" Cursor="SizeNS" Margin="5,0"/>
             <Border Grid.Row="2" Grid.Column="2" Background="Transparent" Cursor="SizeNWSE" Margin="-5,-5,0,0"/>
         </Grid>
-        <!-- Independent, non-activating popup HWNDs. Raw outside clicks dismiss both without grabbing the pointer. -->
+        <!-- Each branch owns a non-activating popup. Only one branch can be open at a time. -->
         <Popup x:Name="ModelPopup" AllowsTransparency="True" StaysOpen="True" Focusable="False"
                Placement="Custom" PlacementTarget="{Binding ElementName=Card}">
             <Grid x:Name="ModelPanel" Background="Transparent" TextElement.FontFamily="{StaticResource FloatingFont}"
                   TextElement.FontSize="13" TextElement.Foreground="{DynamicResource Ink}">
-                <Border x:Name="PickerSurface" Style="{StaticResource MenuSurface}" Width="234">
+                <Border x:Name="PickerSurface" Style="{StaticResource MenuSurface}" Width="259">
                     <StackPanel>
+                        <Button x:Name="EngineButton" Style="{StaticResource MenuRow}" AutomationProperties.Name="翻译引擎">
+                            <DockPanel>
+                                <Path Style="{StaticResource RowArrow}"/>
+                                <TextBlock Text="翻译引擎" VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Image x:Name="EngineLogo" Margin="0,0,6,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    <TextBlock x:Name="EngineLabel" Style="{StaticResource RowValue}"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="ChoiceButton" Style="{StaticResource MenuRow}" AutomationProperties.Name="翻译模型">
+                            <DockPanel>
+                                <Path Style="{StaticResource RowArrow}"/>
+                                <TextBlock Text="翻译模型" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="ChoiceLabel" Style="{StaticResource RowValue}"/>
+                            </DockPanel>
+                        </Button>
+                        <Button x:Name="ThinkingButton" Style="{StaticResource MenuRow}" AutomationProperties.Name="思考强度">
+                            <DockPanel>
+                                <Path Style="{StaticResource RowArrow}"/>
+                                <TextBlock Text="思考强度" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="LevelLabel" Style="{StaticResource RowValue}"/>
+                            </DockPanel>
+                        </Button>
                         <TextBlock x:Name="ModelNotice" Margin="10,5,10,5" FontSize="12" LineHeight="19"
                                    Foreground="{DynamicResource Muted}"/>
                         <Button x:Name="SettingsButton" Style="{StaticResource Action}" HorizontalContentAlignment="Left"
-                                Content="模型设置" ToolTip="配置 DeepSeek API Key 和模型"/>
-                        <ScrollViewer x:Name="ModelScroll" MaxHeight="210" VerticalScrollBarVisibility="Auto"
-                                      HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                            <StackPanel x:Name="ModelOptions"/>
-                        </ScrollViewer>
-                        <Border x:Name="LevelSection" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0"
-                                Padding="0,6,0,0" Margin="0,5,0,0">
-                            <Button x:Name="ThinkingButton" Style="{StaticResource Action}" HorizontalContentAlignment="Stretch"
-                                    FontSize="14" Padding="10,7" ToolTip="选择思考强度，改变档位将重新翻译">
-                                <DockPanel>
-                                    <Path DockPanel.Dock="Right" Data="M1,1 L5,5 1,9" Style="{StaticResource Glyph}" Margin="9,0,1,0"/>
-                                    <TextBlock DockPanel.Dock="Right" x:Name="LevelLabel" Foreground="{DynamicResource Muted}"/>
-                                    <TextBlock Text="思考强度"/>
-                                </DockPanel>
-                            </Button>
-                        </Border>
+                                Content="模型设置" ToolTip="配置翻译引擎和模型"/>
                     </StackPanel>
                 </Border>
                 <Path x:Name="MenuTip" Data="M0,0 L8,8 16,0" Stroke="#D4D8DF" StrokeThickness="1"
@@ -382,11 +432,45 @@
                       RenderTransformOrigin=".5,.5" IsHitTestVisible="False"/>
             </Grid>
         </Popup>
+        <Popup x:Name="EnginePopup" AllowsTransparency="True" StaysOpen="True" Focusable="False"
+               Placement="Custom" PlacementTarget="{Binding ElementName=EngineButton}">
+            <Border Style="{StaticResource MenuSurface}" Width="205" TextElement.Foreground="{DynamicResource Ink}">
+                <StackPanel x:Name="EngineOptions">
+                    <Button x:Name="DeepSeekButton" Style="{StaticResource MenuRow}" AutomationProperties.Name="DeepSeek">
+                        <DockPanel>
+                            <Path Style="{StaticResource RowTick}"/>
+                            <Image Source="{StaticResource DeepSeekIcon}" Width="20" Height="20" Margin="0,0,9,0"
+                                   RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <TextBlock Text="DeepSeek" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="CodexButton" Style="{StaticResource MenuRow}" AutomationProperties.Name="Codex">
+                        <DockPanel>
+                            <Path Style="{StaticResource RowTick}"/>
+                            <Image Source="{StaticResource CodexIcon}" Width="26" Height="26" Margin="-3,0,6,0"
+                                   RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <TextBlock Text="Codex" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+        </Popup>
+        <Popup x:Name="ChoicePopup" AllowsTransparency="True" StaysOpen="True" Focusable="False"
+               Placement="Custom" PlacementTarget="{Binding ElementName=ChoiceButton}">
+            <Border Style="{StaticResource MenuSurface}" Width="216" TextElement.Foreground="{DynamicResource Ink}">
+                <ScrollViewer x:Name="ModelScroll" MaxHeight="304" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <StackPanel x:Name="ModelOptions"/>
+                </ScrollViewer>
+            </Border>
+        </Popup>
         <Popup x:Name="EffortPopup" AllowsTransparency="True" StaysOpen="True" Focusable="False"
                Placement="Custom" PlacementTarget="{Binding ElementName=ThinkingButton}">
-            <Border Style="{StaticResource MenuSurface}" Width="116" TextElement.Foreground="{DynamicResource Ink}"
+            <Border x:Name="EffortSurface" Style="{StaticResource MenuSurface}" Width="128" TextElement.Foreground="{DynamicResource Ink}"
                     TextElement.FontFamily="{StaticResource FloatingFont}" TextElement.FontSize="14">
-                <StackPanel x:Name="LevelOptions"/>
+                <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <StackPanel x:Name="LevelOptions"/>
+                </ScrollViewer>
             </Border>
         </Popup>
     </Grid>

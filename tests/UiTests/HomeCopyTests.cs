@@ -63,8 +63,10 @@ internal static partial class Program
                     System.Windows.Automation.AutomationProperties.GetName(clear) == "清空" &&
                     ToolTipService.GetInitialShowDelay(clear) == 450,
                     "clear icon must provide a delayed explanatory hover tooltip and accessible name");
+                // WPF rounds each pane independently at fractional desktop scaling.
+                var pixel = 1 / System.Windows.Media.VisualTreeHelper.GetDpi(home).DpiScaleX;
                 Check(Icon(source, "CopyGlyph") && Icon(result, "CopyGlyph") &&
-                    top.Width >= 28 && top.Left == bottom.Left && width - top.Right <= 28 &&
+                    top.Width >= 28 && Math.Abs(top.Left - bottom.Left) <= pixel + 1e-6 && width - top.Right <= 28 &&
                     top.Top >= Bounds(home.EntryHost).Bottom && top.Bottom + 7 <= translate.Top &&
                     width - translate.Right <= 28 &&
                     bottom.Top >= Bounds(home.ReplyScroller).Bottom && 520 - bottom.Bottom <= 25 &&

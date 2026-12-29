@@ -188,10 +188,13 @@ internal static partial class Program
         }
         finally
         {
-            foreach (string file in views) File.Delete(Scratch(file));
-            File.Delete(Scratch("new.tmp"));
-            File.Delete(Scratch("sample.test-key"));
-            temp.Delete(recursive: false);
+            if (Environment.GetEnvironmentVariable("BIN_KEEP_TEST_FIXTURES") != "1")
+            {
+                foreach (string file in views) File.Delete(Scratch(file));
+                File.Delete(Scratch("new.tmp"));
+                File.Delete(Scratch("sample.test-key"));
+                temp.Delete(recursive: false);
+            }
         }
     }
 }

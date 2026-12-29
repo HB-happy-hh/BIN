@@ -88,6 +88,7 @@ public partial class Overlay : Window
     internal event Action? Dismiss;
     internal event Action? CopyRequested;
     internal event Action? AlternateRequested;
+    internal event Action<bool>? EngineRequested;
     internal event Action<string, ThinkingLevel>? ModelRequested;
     internal event Action? HomeRequested;
     internal event Action<string?>? SettingsRequested;
@@ -121,6 +122,7 @@ public partial class Overlay : Window
 
     private readonly DispatcherTimer copyTimer = new() { Interval = TimeSpan.FromSeconds(1.5) };
     private readonly DispatcherTimer hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(165) };
+    private Button? pendingBranch;
 
     internal Overlay()
     {
@@ -134,7 +136,14 @@ public partial class Overlay : Window
             HwndSource.FromHwnd(hwnd)?.AddHook(Filter);
         };
         SizeChanged += (_, _) => { if (resize == null) Place(); };
-        DpiChanged += (_, _) => { CloseMenus(); Dispatcher.InvokeAsync(Place, DispatcherPriority.Loaded); };
+        DpiChanged += (_, e) =>
+        {
+            // Image raises the same routed event when measuring an engine logo
+            // for the first time. Only a DPI change of the overlay moves menus.
+            if (e.OriginalSource != this) return;
+            CloseMenus();
+            Dispatcher.InvokeAsync(Place, DispatcherPriority.Loaded);
+        };
         AttachDrag(DragHandle);
         AttachDrag(MiniDragHandle);
         // Keep the selection chip and toolbar non-activating. Only a deliberate click
@@ -362,7 +371,7 @@ public partial class Overlay : Window
     private void InitializePicker()
     {
         ModelPopup.CustomPopupPlacementCallback = PlaceModels;
-        EffortPopup.CustomPopupPlacementCallback = PlaceLevels;
+        ModelPopup.Closed += (_, _) => HideBranches();
         ModelPopup.Opened += (_, _) =>
         {
             bool above = ModelPanel.PointToScreen(new Point()).Y < Card.PointToScreen(new Point()).Y;
@@ -382,7 +391,6 @@ public partial class Overlay : Window
         {
             if (CloseMenus() || !Card.IsVisible) return;
             ModelChevron.RenderTransform = new RotateTransform(180);
-            ModelScroll.ScrollToTop();
             ModelPopup.IsOpen = true;
         };
         SettingsButton.Click += (_, _) =>
@@ -390,15 +398,35 @@ public partial class Overlay : Window
             CloseMenus();
             SettingsRequested?.Invoke(null);
         };
-        ThinkingButton.Click += (_, _) => OpenLevels();
-        ThinkingButton.MouseEnter += (_, _) => hoverTimer.Start();
-        ThinkingButton.MouseLeave += (_, _) => hoverTimer.Stop();
+        SettingsButton.MouseEnter += (_, _) => HideBranches();
+        DeepSeekButton.Click += (_, _) => SelectEngine(false);
+        CodexButton.Click += (_, _) => SelectEngine(true);
+        BindBranch(EngineButton, EnginePopup);
+        BindBranch(ChoiceButton, ChoicePopup);
+        BindBranch(ThinkingButton, EffortPopup);
         hoverTimer.Tick += (_, _) =>
         {
             hoverTimer.Stop();
-            if (ThinkingButton.IsMouseOver) OpenLevels();
+            if (pendingBranch is { IsMouseOver: true } button) OpenBranch(button);
         };
-        ModelOptions.MouseEnter += (_, _) => HideLevels();
+    }
+
+    private void BindBranch(Button button, Popup menu)
+    {
+        menu.CustomPopupPlacementCallback = (popup, target, _) => PlaceBranch(button, popup, target);
+        button.Click += (_, _) => OpenBranch(button);
+        button.MouseEnter += (_, _) =>
+        {
+            pendingBranch = button;
+            hoverTimer.Stop();
+            hoverTimer.Start();
+        };
+        button.MouseLeave += (_, _) =>
+        {
+            if (pendingBranch != button) return;
+            hoverTimer.Stop();
+            pendingBranch = null;
+        };
     }
 
     // WPF tries both placements and chooses the one that fits the current display.
@@ -414,34 +442,53 @@ public partial class Overlay : Window
         ];
     }
 
-    private CustomPopupPlacement[] PlaceLevels(Size popup, Size target, Point offset)
+    private CustomPopupPlacement[] PlaceBranch(Button button, Size popup, Size target)
     {
-        double scale = target.Width / Math.Max(1, ThinkingButton.ActualWidth);
-        double y = target.Height - popup.Height + 19 * scale;
+        double scale = target.Width / Math.Max(1, button.ActualWidth);
+        // 12 DIP of shadow and 7 DIP of surface padding/border. Match the
+        // first row at the top and grow long lists away from the translation.
+        double y = button == EngineButton || MenuTip.VerticalAlignment == VerticalAlignment.Top
+            ? -19 * scale : target.Height - popup.Height + 19 * scale;
         return [
             new(new Point(target.Width + scale, y), PopupPrimaryAxis.Vertical),
             new(new Point(-popup.Width - scale, y), PopupPrimaryAxis.Vertical)
         ];
     }
 
-    private void OpenLevels()
+    private void OpenBranch(Button button)
     {
-        if (!ModelPopup.IsOpen || !ThinkingButton.IsEnabled) return;
-        ThinkingButton.Background = (Brush)FindResource("Hover");
-        EffortPopup.IsOpen = true;
+        if (!ModelPopup.IsOpen || !button.IsEnabled) return;
+        var menu = button == EngineButton ? EnginePopup : button == ChoiceButton ? ChoicePopup : EffortPopup;
+        if (menu.IsOpen) return;
+        HideBranches();
+        button.SetResourceReference(BackgroundProperty, "Hover");
+        menu.IsOpen = true;
+        if (menu == ChoicePopup)
+        {
+            ModelScroll.ScrollToTop();
+            foreach (Button option in ModelOptions.Children)
+                if (Equals(option.Tag, model)) { option.BringIntoView(); break; }
+        }
     }
 
-    private void HideLevels()
+    private void HideBranches()
     {
         hoverTimer.Stop();
+        pendingBranch = null;
+        EnginePopup.IsOpen = false;
+        ChoicePopup.IsOpen = false;
         EffortPopup.IsOpen = false;
+        EngineButton.ClearValue(BackgroundProperty);
+        ChoiceButton.ClearValue(BackgroundProperty);
         ThinkingButton.ClearValue(BackgroundProperty);
     }
 
+    internal bool AnyMenuOpen => ModelPopup.IsOpen || EnginePopup.IsOpen || ChoicePopup.IsOpen || EffortPopup.IsOpen;
+
     internal bool CloseMenus()
     {
-        bool open = ModelPopup.IsOpen;
-        HideLevels();
+        bool open = AnyMenuOpen;
+        HideBranches();
         ModelPopup.IsOpen = false;
         ModelChevron.RenderTransform = Transform.Identity;
         return open;
@@ -455,24 +502,53 @@ public partial class Overlay : Window
         };
         AutomationProperties.SetName(item, label);
         AutomationProperties.SetItemStatus(item, selected ? "已选中" : "");
-        if (selected && tag is ThinkingLevel) item.Background = (Brush)FindResource("Hover");
+        if (tag is ThinkingLevel level)
+        {
+            if (selected) item.SetResourceReference(BackgroundProperty, "Hover");
+            if (ModelNames.IsCodexId(model))
+            {
+                string name = ModelNames.EffortName(level);
+                string english = level == ThinkingLevel.XHigh ? "Extra High" : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name);
+                AutomationProperties.SetHelpText(item, english == label ? "" : english);
+                item.Style = (Style)FindResource("MenuRow");
+                item.ContentTemplate = (DataTemplate)FindResource("CodexEffort");
+            }
+        }
         item.Click += SelectOption;
         return item;
     }
 
     internal void ApplyModels(string model, ThinkingLevel thinking, string[] models, bool configured, bool cloudContext = false)
     {
-        bool selected = configured && ModelNames.IsCloudId(model) && Array.IndexOf(models, model) >= 0;
+        // Each model list belongs to one engine. Never expose models from a
+        // different provider if a refresh races a change of engine.
+        HideBranches();
+        bool codex = ModelNames.IsCodexId(model) ||
+            (!ModelNames.IsCloudId(model) && models.Length > 0 && ModelNames.IsCodexId(models[0]));
+        bool selected = configured && (ModelNames.IsCodexId(model) || ModelNames.IsCloudId(model)) &&
+            Array.IndexOf(models, model) >= 0;
         this.model = selected ? model : "";
-        this.thinking = selected ? thinking : ThinkingLevel.Off;
+        ThinkingLevel[] levels = selected ? ModelNames.Levels(model) : [];
+        this.thinking = Array.IndexOf(levels, thinking) >= 0 ? thinking : ModelNames.DefaultLevel(this.model);
         this.configured = configured;
-        LevelLabel.Text = ModelNames.LevelLabel(this.thinking);
-        ModelButton.ToolTip = selected ? $"{ModelNames.Full(model)} · 思考强度 {LevelLabel.Text}" : "配置或选择翻译模型";
+        EngineLabel.Text = !configured ? "未选择" : codex ? "Codex" : "DeepSeek";
+        EngineLogo.Visibility = configured ? Visibility.Visible : Visibility.Collapsed;
+        EngineLogo.Source = (ImageSource)FindResource(codex ? "CodexIcon" : "DeepSeekIcon");
+        EngineLogo.Width = EngineLogo.Height = codex ? 24 : 19;
+        ChoiceLabel.Text = ModelNames.Full(this.model);
+        LevelLabel.Text = levels.Length > 0 ? ModelNames.LevelLabel(this.thinking, this.model) : "—";
+        AutomationProperties.SetItemStatus(DeepSeekButton, configured && !codex ? "已选中" : "");
+        AutomationProperties.SetItemStatus(CodexButton, configured && codex ? "已选中" : "");
+        AutomationProperties.SetItemStatus(EngineButton, EngineLabel.Text);
+        AutomationProperties.SetItemStatus(ChoiceButton, ChoiceLabel.Text);
+        AutomationProperties.SetItemStatus(ThinkingButton, LevelLabel.Text);
+        ModelButton.ToolTip = selected ? $"{ChoiceLabel.Text} · 思考强度 {LevelLabel.Text}" : "配置或选择翻译模型";
         AutomationProperties.SetName(ModelButton, "切换翻译模型");
         AutomationProperties.SetItemStatus(ModelButton, ModelButton.ToolTip.ToString());
         string source = cloudContext && selected ? "选区及短词所在句片段" : "选区";
-        AutomationProperties.SetHelpText(Chip, selected ? $"发送{source}到 {ModelNames.Full(model)} 翻译，按量计费"
-            : configured ? "请先选择翻译模型" : "请先配置 DeepSeek API Key");
+        string billing = codex ? "消耗 Codex 额度" : "按量计费";
+        AutomationProperties.SetHelpText(Chip, selected ? $"发送{source}到 {ChoiceLabel.Text} 翻译，{billing}"
+            : configured ? "请先选择翻译模型" : "请先配置翻译引擎");
 
         ModelOptions.Children.Clear();
         LevelOptions.Children.Clear();
@@ -481,35 +557,36 @@ public partial class Overlay : Window
         {
             foreach (string id in models)
             {
-                if (!ModelNames.IsCloudId(id) || !seen.Add(id)) continue;
+                if (!(codex ? ModelNames.IsCodexId(id) : ModelNames.IsCloudId(id)) || !seen.Add(id)) continue;
                 string name = ModelNames.Full(id);
                 var item = Choice(id, name, id == this.model);
-                if (id is not (ModelNames.Flash or ModelNames.Pro))
-                    item.ToolTip = id == this.model ? name : $"切换到 {name}，将{source}发给 DeepSeek 重译，按量计费";
+                if (name.Length > 22) item.ToolTip = name;
                 ModelOptions.Children.Add(item);
             }
         }
-        if (selected)
-        {
-            foreach (var level in Enum.GetValues<ThinkingLevel>())
-                LevelOptions.Children.Add(Choice(level, ModelNames.LevelLabel(level), level == thinking));
-        }
-        else HideLevels();
-        ThinkingButton.IsEnabled = selected;
-        LevelSection.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
-        ModelNotice.Text = !configured ? "请先配置 DeepSeek API Key。"
-            : seen.Count == 0 ? "请在模型设置中刷新可用模型。"
-            : $"选择模型会将{source}发给 DeepSeek 翻译，按量计费。";
-        ModelNotice.Visibility = selected ? Visibility.Collapsed : Visibility.Visible;
+        EffortSurface.Width = codex ? 176 : 128;
+        foreach (var level in levels)
+            LevelOptions.Children.Add(Choice(level, ModelNames.LevelLabel(level, model), level == this.thinking));
+        ChoiceButton.IsEnabled = seen.Count > 0;
+        ThinkingButton.IsEnabled = levels.Length > 0;
+        ModelNotice.Text = "请在模型设置中刷新可用模型。";
+        ModelNotice.Visibility = configured && seen.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         SettingsButton.Visibility = seen.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void SelectEngine(bool codex)
+    {
+        CloseMenus();
+        if (model.Length == 0 || ModelNames.IsCodexId(model) != codex)
+            EngineRequested?.Invoke(codex);
     }
 
     private void SelectOption(object sender, RoutedEventArgs e)
     {
         CloseMenus();
         if (!configured || sender is not Button item) return;
-        if (item.Tag is string id && id != model) ModelRequested?.Invoke(id, thinking);
-        if (item.Tag is ThinkingLevel level && level != thinking && model.Length > 0)
+        if (item.Parent == ModelOptions && item.Tag is string id && id != model) ModelRequested?.Invoke(id, thinking);
+        if (item.Parent == LevelOptions && item.Tag is ThinkingLevel level && level != thinking && model.Length > 0)
             ModelRequested?.Invoke(model, level);
     }
 
@@ -826,7 +903,7 @@ public partial class Overlay : Window
             {
                 ApplyCardSize(preferredWidth, preferredHeight, wa.Width / scale, wa.Height / scale);
                 ApplyMiniSize(wa.Width / scale, wa.Height / scale);
-                ModelScroll.MaxHeight = Math.Clamp(wa.Height / scale - 150, 68, 210);
+                ModelScroll.MaxHeight = Math.Clamp(wa.Height / scale - 150, 68, 304);
                 if (miniAnchor is { } selection && MiniPlacement.Beside(selection.Bounds,
                     new Rect(wa.X, wa.Y, wa.Width, wa.Height), new Size(width, height), scale,
                     MiniCard.Margin.Left, selection.Line) is { } placement)
@@ -932,7 +1009,7 @@ public partial class Overlay : Window
         {
             // A draft only leaves the machine after an explicit translation request.
             string? warning = Home.InputWarning(text);
-            Status(warning ?? "点击「翻译」将原文发送到 DeepSeek，按量计费。");
+            Status(warning ?? "点击「翻译」将原文发送给所选翻译引擎。");
             ShowOriginal(true);
             RetryButton.Content = "翻译";
             if (warning == null) RetryButton.Visibility = Visibility.Visible;

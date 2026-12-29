@@ -16,6 +16,8 @@ internal sealed class TranslationSession
 
     // First translation and first retry can use a fresh reference. Replaying a result never needs it.
     internal bool NeedsTranslation => alternative == null;
+    internal bool NeedsTranslationFor(TranslationPreferences next) =>
+        NeedsTranslation || active != (next.Model, next.Thinking);
 
     // Completed plans never contain the surrounding sentence or an in-flight request.
     internal TranslationHistory? CaptureReload() => first != null && active is { } engine

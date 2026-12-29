@@ -1,0 +1,92 @@
+<Window x:Class="QuickTranslate.CodexConnectionDialog" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="连接 Codex" Width="446" Height="294" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="Transparent" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True"
+        FontFamily="Segoe UI, Microsoft YaHei UI" Foreground="{DynamicResource Ink}" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style x:Key="LinkDot" TargetType="Ellipse">
+            <Setter Property="Width" Value="4.5"/>
+            <Setter Property="Height" Value="4.5"/>
+            <Setter Property="Fill" Value="#FF7625"/>
+            <Setter Property="Margin" Value="2.5,0"/>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="18">
+        <Border CornerRadius="18" Background="White">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="20" ShadowDepth="4" Direction="270" Color="#1C1925" Opacity=".18"/>
+            </Border.Effect>
+        </Border>
+        <Border x:Name="Front" Background="White" CornerRadius="18" Padding="23,0,23,23"
+                BorderBrush="#DADADD" BorderThickness="1">
+            <StackPanel>
+                <Grid Height="62" Background="Transparent" MouseLeftButtonDown="DragTitle">
+                    <TextBlock Text="连接 Codex" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Button x:Name="Exit" AutomationProperties.Name="关闭" Height="32" Width="32" Padding="0"
+                            HorizontalAlignment="Right" Margin="0,0,-7,0">
+                        <Path Stroke="#67676C" StrokeThickness="1.35" Data="M1,1 L12,12 M12,1 L1,12"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    </Button>
+                </Grid>
+                <Border CornerRadius="14" Height="110" Background="#F8F8FA">
+                    <Border CornerRadius="14">
+                        <Border.Background>
+                            <DrawingBrush Viewport="0,0,10,10" ViewportUnits="Absolute" TileMode="Tile"
+                                          Viewbox="0,0,10,10" ViewboxUnits="Absolute">
+                                <DrawingBrush.Drawing>
+                                    <GeometryDrawing Brush="#DADADF">
+                                        <GeometryDrawing.Geometry>
+                                            <EllipseGeometry Center="5,5" RadiusX="1.05" RadiusY="1.05"/>
+                                        </GeometryDrawing.Geometry>
+                                    </GeometryDrawing>
+                                </DrawingBrush.Drawing>
+                            </DrawingBrush>
+                        </Border.Background>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Border Width="55" Height="55" Background="White" CornerRadius="15"
+                                    BorderThickness="1" BorderBrush="#E2E2E6">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="4" ShadowDepth="2" Opacity=".08" Color="#171413"/>
+                                </Border.Effect>
+                                <Path Data="{DynamicResource BinWordmark}" Fill="#191A1D" Width="38" Height="17"
+                                      Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Margin="13,0" VerticalAlignment="Center">
+                                <Ellipse Style="{StaticResource LinkDot}" Opacity=".42"/>
+                                <Ellipse Style="{StaticResource LinkDot}"/>
+                                <Ellipse Style="{StaticResource LinkDot}"/>
+                                <Ellipse Style="{StaticResource LinkDot}"/>
+                                <Ellipse Style="{StaticResource LinkDot}" Opacity=".42"/>
+                            </StackPanel>
+                            <Image Source="/BIN;component/Assets/Codex.png" Width="70" Height="70" Margin="-7,0"
+                                   RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Codex"/>
+                        </StackPanel>
+                    </Border>
+                </Border>
+                <Button x:Name="Connect" Style="{StaticResource Primary}" FontSize="14.5" Height="40"
+                        Margin="0,20,0,0" Content="确认连接"/>
+            </StackPanel>
+        </Border>
+        <Border x:Name="Notice" Visibility="Collapsed" CornerRadius="18" Background="#391E202A"
+                KeyboardNavigation.TabNavigation="Cycle">
+            <Border Width="332" VerticalAlignment="Center" CornerRadius="15" Padding="20" Background="White">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity=".16" Color="#191921"/>
+                </Border.Effect>
+                <StackPanel>
+                    <TextBlock Text="额度提示" FontSize="17" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="Usage" Margin="0,9,0,22" Foreground="#51525A" FontSize="14"
+                               AutomationProperties.LiveSetting="Assertive" Text="连接后，使用 BIN 翻译将消耗 Codex 额度。"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="Back" Content="取消" Width="73" Height="34" FontSize="13.5"
+                                Padding="0" BorderBrush="#DDDDe0" BorderThickness="1"/>
+                        <Button x:Name="Approve" Width="73" Height="34" FontSize="13.5" Padding="0"
+                                Margin="10,0,0,0" Style="{StaticResource Primary}" Content="确认"
+                                AutomationProperties.HelpText="{Binding Text, ElementName=Usage}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+    </Grid>
+</Window>

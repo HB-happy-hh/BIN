@@ -121,20 +121,22 @@ internal static partial class Program
                 "pressing the owner of an open menu should dismiss it without another click");
             CheckModelFocus();
 
-            var segments = window.ThinkingOption.Children.Cast<RadioButton>().ToArray();
-            var high = segments.Single(b => Equals(b.Tag, ThinkingLevel.High));
-            Keyboard.Focus(high);
-            high.IsChecked = true;
+            Click(window.ThinkingOption);
             Flush();
-            Check(high.IsKeyboardFocused && window.Draft.Thinking == ThinkingLevel.High && Mouse.Captured is not ContextMenu &&
-                !window.CanReload(saved, false), "an inline choice must change the draft without opening a second menu");
-            var right = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(high)!, Environment.TickCount, Key.Right)
-                { RoutedEvent = Keyboard.PreviewKeyDownEvent };
-            high.RaiseEvent(right);
+            var thinking = Mouse.Captured as ContextMenu;
+            Check(thinking is { IsOpen: true } && thinking.PlacementTarget == window.ThinkingOption &&
+                !window.CanReload(saved, false), "open thinking menu must block reload");
+            var high = thinking!.Items.OfType<MenuItem>().Single(item=>Equals(item.Tag,ThinkingLevel.High));
+            thinking.IsOpen = false;
+            high.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Flush();
-            Check(right.Handled && segments[^1].IsKeyboardFocused && segments[^1].IsChecked == true &&
-                window.CanReload(saved, false) && window.Draft == saved && client.Visits == 0,
-                "arrow keys should move focus and selection together without a cloud request");
+            Check(window.ThinkingText.Text=="深度" && window.Draft.Thinking == ThinkingLevel.High &&
+                !window.CanReload(saved, false), "choosing an effort must update the draft");
+            var maximum = window.CreateThinkingMenu().Items.OfType<MenuItem>().Single(item=>Equals(item.Tag,ThinkingLevel.Max));
+            maximum.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Flush();
+            Check(window.CanReload(saved,false) && window.Draft == saved && client.Visits == 0,
+                "restoring the original effort must not issue a request");
             Click(window.ChangeKey);
             Keyboard.Focus(window.KeyEntry);
             Flush();
@@ -147,8 +149,102 @@ internal static partial class Program
         finally { window.Close(); key.Clear(); }
     }
 
+    private sealed class SettingsCodex : ICodexClient
+    {
+        public int Connections;
+        public bool Fail;
+        public Task<CodexModel[]> ConnectAsync(CancellationToken token, bool interactive)
+        {
+            Connections++;
+            if (Fail) throw new InvalidOperationException("无法连接测试账号。");
+            return Task.FromResult<CodexModel[]>([
+                new("codex:gpt-demo", "GPT Demo", [ThinkingLevel.Low, ThinkingLevel.Medium], ThinkingLevel.Medium, true),
+                new("codex:gpt-simple", "GPT Simple", [ThinkingLevel.Low], ThinkingLevel.Low, false)]);
+        }
+        public Task TranslateAsync(string model, ThinkingLevel level, string instructions, string source,
+            Action<string> delta, CancellationToken token) => throw new Exception("Settings must never translate.");
+        public void Dispose() { }
+    }
+
+    private static void CheckCodexSettings()
+    {
+        static void Choose(MenuItem item) => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        static void Pick(DeepSeekSettings settings, string key) =>
+            Choose(settings.CreateEngineMenu().Items.OfType<MenuItem>().Single(x => Equals(x.Tag, key)));
+
+        var prompt = new CodexConnectionDialog();
+        Save(prompt,446,294,"codex-confirm.png");
+        Check(prompt.Notice.Visibility == Visibility.Collapsed, "quota confirmation shown prematurely");
+        Click(prompt.Connect);
+        Save(prompt,446,294,"codex-quota.png");
+        Check(prompt.Notice.Visibility == Visibility.Visible && !prompt.Front.IsEnabled &&
+            prompt.Usage.Text.Contains("消耗 Codex 额度") && prompt.DialogResult != true,
+            "first click must only show the usage confirmation");
+        Click(prompt.Back);
+        Check(prompt.Notice.Visibility == Visibility.Collapsed && prompt.Front.IsEnabled && prompt.DialogResult != true,
+            "cancel must return to the first confirmation");
+        prompt.Close();
+
+        var fake = new SettingsCodex();
+        var key = new ApiKeyStore(Path.Combine(AppContext.BaseDirectory, Guid.NewGuid()+".test-key"));
+        using var service = new TranslationEngines(key, new DeepSeekClient(new SampleApi()), codex: fake);
+        var first = new DeepSeekSettings(service, null);
+        Pick(first, "codex"); // No owner HWND, so no way to approve the dialog.
+        Check(fake.Connections == 0 && !first.Draft.CodexApproved && !first.SaveSettings.IsEnabled,
+            "no implicit Codex connection when the dialog cannot be confirmed");
+        service.ConnectCodexAsync(CancellationToken.None).GetAwaiter().GetResult();
+        Pick(first, "codex");
+        Save(first,372,412,"settings-codex.png");
+        Check(first.Draft.IsCodex && first.Draft.CodexApproved && first.EngineText.Text == "Codex" &&
+            first.KeySection.Visibility == Visibility.Collapsed && first.ModelText.Text=="GPT Demo" &&
+            first.ThinkingText.Text=="中" && first.SaveSettings.IsEnabled && !service.Configured &&
+            first.CreateThinkingMenu().Items.Count==2, "Codex setup must work without a DeepSeek key");
+        first.ContextOption.IsChecked = true;
+        Choose((MenuItem)first.CreateThinkingMenu().Items[0]);
+        var stale = (MenuItem)first.CreateThinkingMenu().Items[1];
+        Choose((MenuItem)first.CreateModelMenu().Items[1]);
+        Choose(stale);
+        Check(first.ModelText.Text=="GPT Simple" && first.ThinkingText.Text=="低" &&
+            first.CreateThinkingMenu().Items.Count==1, "a stale menu cannot apply a different model's effort");
+        Pick(first, "deepseek");
+        Check(first.KeySection.Visibility==Visibility.Visible && !first.SaveSettings.IsEnabled &&
+            !first.ThinkingOption.IsEnabled && first.ContextOption.IsChecked==false, "do not mix provider settings");
+        Pick(first, "codex");
+        Check(first.ModelText.Text=="GPT Simple" && first.ContextOption.IsChecked==true &&
+            fake.Connections==1, "switching back to Codex must restore the saved choices");
+        Click(first.SaveSettings);
+        Check(first.Confirmed && first.Draft.IsCodex && first.Draft.CloudContext, "Codex choice not saved");
+
+        // An already approved engine can reconnect without asking again.
+        using var next = new TranslationEngines(key, new DeepSeekClient(new SampleApi()), codex: fake);
+        var approved = first.Draft.SelectModel(ModelNames.Flash);
+        var again = new DeepSeekSettings(next, null, approved);
+        fake.Fail = true;
+        Pick(again, "codex");
+        Check(fake.Connections == 2 && again.Draft.Model==ModelNames.Flash &&
+            again.Feedback.Text.Contains("无法连接") && !again.Confirmed, "failed connection must keep the draft");
+        fake.Fail = false;
+        Pick(again, "codex");
+        Check(fake.Connections == 3 && again.Draft.Model=="codex:gpt-simple" && again.Draft.CloudContext,
+            "approved reconnect must use the previous model and context setting");
+        again.Close();
+        key.Save("sample-key-01");
+        using var existing = new TranslationEngines(key, new DeepSeekClient(new SampleApi()), codex: fake);
+        var back = new DeepSeekSettings(existing, null, first.Draft);
+        Until(() => Pick(back,"deepseek"), () => back.SaveSettings.IsEnabled);
+        Check(back.EngineText.Text=="DeepSeek" && back.Draft.Model==ModelNames.Flash &&
+            back.ContextOption.IsChecked==false && back.Feedback.Text.Length==0,
+            "first switch to an already configured key must load models without leaking Codex context");
+        Pick(back, "codex");
+        Check(back.Draft.IsCodex && back.Draft.CloudContext && back.KeySection.Visibility==Visibility.Collapsed &&
+            back.Feedback.Text.Length==0, "restoring Codex must not show DeepSeek feedback");
+        back.Close();
+        key.Clear();
+    }
+
     static void CheckCloudControls()
     {
+        CheckCodexSettings();
         var client = new SampleApi();
         var keyPath = Path.Combine(AppContext.BaseDirectory, Guid.NewGuid()+".test-key");
         var keys = new ApiKeyStore(keyPath);
@@ -161,14 +257,16 @@ internal static partial class Program
         var settings = new DeepSeekSettings(services,null);
         var levels = new[] { ThinkingLevel.Off, ThinkingLevel.Low, ThinkingLevel.High, ThinkingLevel.Max };
         string[] labels = ["关闭", "轻度", "深度", "最高"];
-        var segments = settings.ThinkingOption.Children.Cast<RadioButton>().ToArray();
-        Check(segments.Length==4 && segments.Select(b=>b.Tag).SequenceEqual(levels.Cast<object>()) &&
-            segments.Select(b=>b.Content).SequenceEqual(labels), "the inline selector must show all four levels in order");
         void CheckLevel(ThinkingLevel level, bool enabled)
         {
-            Check(settings.ThinkingOption.IsEnabled==enabled && segments.All(b=>b.IsEnabled==enabled) &&
-                segments.All(b=>b.IsChecked==Equals(b.Tag,level)) && settings.Draft.Thinking==level,
-                $"the inline selector must show only {level} and match the draft (enabled={enabled})");
+            var choices = settings.CreateThinkingMenu().Items.OfType<MenuItem>().ToArray();
+            Check(settings.ThinkingOption.IsEnabled==enabled && settings.Draft.Thinking==level &&
+                (enabled ? choices.Select(item=>item.Tag).SequenceEqual(levels.Cast<object>()) &&
+                    choices.Select(item=>item.Header).SequenceEqual(labels) &&
+                    choices.Single(item=>item.IsChecked).Tag is ThinkingLevel selected && selected==level &&
+                    settings.ThinkingText.Text == ModelNames.LevelLabel(level) :
+                    choices.Length==0 && settings.ThinkingText.Text=="—"),
+                $"the effort menu must match the model and the draft (enabled={enabled})");
         }
         static void Choose(MenuItem item) => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         static MenuItem[] ModelChoices(DeepSeekSettings dialog) => dialog.CreateModelMenu().Items
@@ -224,15 +322,23 @@ internal static partial class Program
         Check(asked==null && !popup.ModelPopup.IsOpen && client.Visits==0, "clicked before configured");
         int credentialChanges=0;
         settings.CredentialChanged+=()=>credentialChanges++;
-        Save(settings,372,454,"cloud-settings.png");
+        Save(settings,372,412,"settings-first.png");
+        var engines = settings.CreateEngineMenu();
+        RenderPreview(engines,(int)engines.Width,0,"settings-engines.png",System.Windows.Media.Brushes.White);
+        Check(settings.EngineText.Text=="请选择翻译引擎" && settings.KeySection.Visibility==Visibility.Collapsed &&
+            !settings.SaveSettings.IsEnabled && !settings.ContextOption.IsEnabled &&
+            engines.Items.OfType<MenuItem>().Select(item=>item.Tag).SequenceEqual(new object[]{"codex","deepseek"}) &&
+            settings.CanReload(config,false), "a fresh install must not silently select an engine");
+        Choose((MenuItem)engines.Items[1]);
+        Save(settings,372,464,"cloud-settings.png");
         Check(settings.KeyState.Text=="未配置" && settings.KeyState.Visibility==Visibility.Collapsed &&
             settings.KeyField.Visibility==Visibility.Visible &&
             settings.GetKey.Visibility==Visibility.Visible && settings.ChangeKey.Visibility==Visibility.Collapsed &&
-            settings.CancelChange.Visibility==Visibility.Collapsed && settings.KeyHint.Visibility==Visibility.Visible &&
-            settings.Verify.Visibility==Visibility.Visible && Equals(settings.Verify.Content,"确定") &&
+            settings.CancelChange.Visibility==Visibility.Collapsed && settings.KeySection.Visibility==Visibility.Visible &&
+            settings.Verify.Visibility==Visibility.Visible && Equals(settings.Verify.Content,"验证") &&
             settings.Verify.IsDefault && !settings.SaveSettings.IsDefault && !settings.SaveSettings.IsEnabled &&
-            settings.CanReload(config,false),
-            "first use should expose key verification and help without marking settings dirty");
+            !settings.CanReload(config,false),
+            "DeepSeek selection should expose key verification and help, blocking reload while editing");
         double verifyX = settings.Verify.TranslatePoint(new Point(),(UIElement)settings.Content).X;
         settings.SelectionOption.IsChecked=false;
         Check(settings.SaveSettings.IsEnabled,"users can still pause selection before setting up a key");
@@ -250,12 +356,12 @@ internal static partial class Program
                 "verification must lock out concurrent submissions");
             Click(settings.Verify);
         },()=>settings.Verify.IsEnabled);
-        Save(settings,372,454,"settings-first-error.png");
+        Save(settings,372,464,"settings-first-error.png");
         Check(Math.Abs(settings.Verify.TranslatePoint(new Point(),(UIElement)settings.Content).X-verifyX)<=1 &&
             settings.Feedback.ActualHeight<24, "an invalid key should not shift the first-use form");
         Check(!services.Configured && settings.KeyState.Text=="未配置" &&
             settings.Feedback.Text.Contains("无效") && keys.Read()==null && client.Visits==1 &&
-            settings.KeyHint.Visibility==Visibility.Collapsed && settings.GetKey.Visibility==Visibility.Visible &&
+            settings.GetKey.Visibility==Visibility.Visible &&
             settings.Feedback.Visibility==Visibility.Visible &&
             settings.KeyField.ReadLocalValue(Border.BorderBrushProperty) is System.Windows.Media.SolidColorBrush outline &&
             outline.Color.R > outline.Color.G && outline.Color.R > outline.Color.B &&
@@ -265,7 +371,7 @@ internal static partial class Program
             Top(settings.Feedback)+settings.Feedback.ActualHeight<Top(settings.ModelOption), "failed verification");
         Check(credentialChanges==0,"rejected credential resets settings");
         settings.KeyEntry.Password="sample-key-01";
-        Check(settings.Feedback.Text=="" && settings.KeyHint.Visibility==Visibility.Visible &&
+        Check(settings.Feedback.Text=="" && settings.Feedback.Visibility==Visibility.Collapsed &&
             settings.KeyField.ReadLocalValue(Border.BorderBrushProperty)==DependencyProperty.UnsetValue,
             "editing after failure must remove the error and field highlight");
         Until(()=>Click(settings.Verify),()=>settings.Verify.IsEnabled);
@@ -285,7 +391,7 @@ internal static partial class Program
             Check(offline.ModelOption.IsEnabled, "cancelling an edit should restore the refresh action");
             offline.Close();
         }
-        Save(settings,372,454,"cloud-connected.png");
+        Save(settings,372,464,"cloud-connected.png");
         Check(settings.KeyState.Text=="已配置" && !settings.KeyState.Focusable && settings.KeyState.ContextMenu==null &&
             settings.KeyState.Visibility==Visibility.Visible && settings.ChangeKey.Visibility==Visibility.Visible &&
             settings.KeyField.Visibility==Visibility.Collapsed && settings.GetKey.Visibility==Visibility.Collapsed &&
@@ -312,7 +418,8 @@ internal static partial class Program
         Click(settings.CancelChange);
         Check(settings.KeyEntry.Password=="" && settings.KeyField.Visibility==Visibility.Collapsed &&
             settings.KeyState.Visibility==Visibility.Visible && settings.KeyState.Text=="已配置" &&
-            settings.Feedback.Visibility==Visibility.Collapsed && settings.SaveSettings.IsEnabled &&
+            settings.Feedback.Visibility==Visibility.Collapsed && !settings.SaveSettings.IsEnabled &&
+            settings.ModelText.Text=="未选择" && settings.ModelOption.IsEnabled &&
             credentialChanges==1 && keys.Read()=="sample-key-01", "cancel should discard only the pending key");
         Click(settings.ChangeKey);
         settings.KeyEntry.Password="sample-key-02";
@@ -356,14 +463,14 @@ internal static partial class Program
         Check(PressRow(settings.ModelOption, 100), "same press reopened a dismissed menu");
         Check(!PressRow(settings.ModelOption, 101), "the next click should reopen the menu immediately");
         DismissMenu(selectedMenu, 102);
-        Check(!PressRow(segments[1], 102), "dismissing the model menu must not swallow a press on an inline option");
+        Check(!PressRow(settings.ThinkingOption, 102), "dismissing a menu must allow the adjacent dropdown to open");
         DismissMenu(selectedMenu, 103);
         Check(!PressRow(settings.ModelOption, 104), "outside dismissal swallowed a later click");
         Check(settings.Draft == config && client.Visits == beforeRefresh + 1, "dismissal should not change settings or refresh models");
         CheckLevel(ThinkingLevel.Off, true);
         foreach (int index in new[] { 1, 2, 3, 0, 2 })
         {
-            segments[index].IsChecked = true;
+            Choose((MenuItem)settings.CreateThinkingMenu().Items[index]);
             CheckLevel(levels[index], true);
         }
         ApplyDraft();
@@ -374,7 +481,7 @@ internal static partial class Program
             left.TranslatePoint(new Point(left.ActualWidth,0),right).X <= 0;
         Save(settings,340,300,"settings-narrow.png");
         Check(settings.KeyState.ActualWidth >= settings.KeyState.DesiredSize.Width - settings.KeyState.Margin.Left &&
-            Top(settings.KeyTitle)+settings.KeyTitle.ActualHeight<=Top(settings.KeyState) &&
+            Before(settings.KeyTitle,settings.KeyState) &&
             Before(settings.KeyState,settings.ChangeKey),
             "key state clipped or overlapping the change button at minimum size");
         Check(Top(settings.KeySection)+settings.KeySection.ActualHeight<Top(settings.ModelOption) &&
@@ -382,21 +489,22 @@ internal static partial class Program
             Top(settings.SelectionOption)<Top(settings.ContextOption),
             "unexpected settings row order");
         Check(Before(settings.ModelTitle,settings.ModelOption) && settings.ModelOption.ActualWidth>=160 &&
-            segments.All(b=>b.ActualWidth>=36 && b.ActualHeight>=24 && Math.Abs(Top(b)-Top(segments[0]))<=1) &&
-            segments.Zip(segments.Skip(1),(a,b)=>Math.Abs(a.TranslatePoint(new Point(a.ActualWidth,0),b).X)<1e-6).All(touch=>touch),
-            "the four narrow-panel choices should meet without overlapping or leaving dead spots");
+            Before(settings.ThinkingTitle,settings.ThinkingOption) &&
+            settings.ThinkingOption.ActualWidth==settings.ModelOption.ActualWidth &&
+            settings.ModelOption.ActualWidth==settings.EngineOption.ActualWidth,
+            "all three dropdowns must align at the minimum width");
         double narrowKeyTop = Top(settings.KeyTitle), narrowToggleTop = Top(settings.SelectionOption);
         Click(settings.ChangeKey);
         Save(settings,340,300,"settings-replace-narrow.png");
-        Check(settings.KeyField.ActualWidth > 100 && Top(settings.KeyTitle)+settings.KeyTitle.ActualHeight<=Top(settings.KeyField) &&
+        Check(settings.KeyField.ActualWidth > 90 && Before(settings.KeyTitle,settings.KeyField) &&
             Before(settings.KeyField,settings.Verify) && Before(settings.Verify,settings.CancelChange) &&
             Math.Abs(Top(settings.KeyField)-Top(settings.Verify))<=1 &&
             Math.Abs(Top(settings.KeyTitle)-narrowKeyTop)<=1 && Math.Abs(Top(settings.SelectionOption)-narrowToggleTop)<=1,
             "replacement controls overlapped at minimum width");
-        Save(settings,372,454,"settings-replace.png");
+        Save(settings,372,464,"settings-replace.png");
         double modelTop = Top(settings.ModelOption), keyTop = Top(settings.KeyTitle), toggleTop = Top(settings.SelectionOption);
         Click(settings.CancelChange);
-        Save(settings,372,454,"settings-selected.png");
+        Save(settings,372,464,"settings-selected.png");
         Check(Math.Abs(Top(settings.ModelOption)-modelTop)<=1 && Math.Abs(Top(settings.KeyTitle)-keyTop)<=1 &&
             Math.Abs(Top(settings.SelectionOption)-toggleTop)<=1 &&
             settings.Draft.Thinking==ThinkingLevel.High && settings.Draft.Model==ModelNames.Flash,
@@ -409,7 +517,7 @@ internal static partial class Program
         Click(invalid.ChangeKey);
         invalid.KeyEntry.Password="bad-test";
         Until(()=>Click(invalid.Verify),()=>invalid.Verify.IsEnabled);
-        foreach (var (width,height,name) in new[] { (372,454,"settings-key-error.png"),(340,300,"settings-key-error-narrow.png") })
+        foreach (var (width,height,name) in new[] { (372,464,"settings-key-error.png"),(340,300,"settings-key-error-narrow.png") })
         {
             Save(invalid,width,height,name);
             var offset = invalid.Feedback.TranslatePoint(new Point(),invalid.KeyField);
@@ -421,10 +529,10 @@ internal static partial class Program
                 "replacement error must align below the editor and above the model without changing preferences");
         }
         Click(invalid.CancelChange);
-        Save(invalid,372,454,"settings-c-configured.png");
+        Save(invalid,372,464,"settings-c-configured.png");
         Check(invalid.KeyState.Visibility==Visibility.Visible && invalid.KeyEntry.Password=="" &&
             invalid.Draft.Model==ModelNames.Pro && invalid.ContextOption.IsChecked==true &&
-            invalid.ThinkingOption.Children.Cast<RadioButton>().Single(b=>b.IsChecked==true).Tag is ThinkingLevel.Max,
+            invalid.CreateThinkingMenu().Items.OfType<MenuItem>().Single(b=>b.IsChecked).Tag is ThinkingLevel.Max,
             "cancelling the failed key replacement must restore the configured panel and selected level");
         invalid.Close();
         Check(confirm.KeyState.Text=="已配置" && confirm.KeyEntry.Password=="", "reopened settings lost key status");
@@ -449,16 +557,17 @@ internal static partial class Program
         Select(1);
         CheckLevel(ThinkingLevel.Off, true);
         Check(config.Model==ModelNames.Pro && config.Thinking==ThinkingLevel.Off &&
-            home.Result.Text=="" && home.Entry.Text.StartsWith("The") &&
-            !home.HasResult && client.Translations==2,"model changed without silent upload");
+            home.Result.Text=="编辑正在邀请审稿人。" && home.Entry.Text.StartsWith("The") &&
+            home.HasResult && Equals(home.TranslateButton.Content,"重译") && client.Translations==2,
+            "a model change must preserve the translation until manual retranslation");
         client.Block=true;
         int before=client.Visits;
         Until(()=>Click(home.TranslateButton),()=>client.Visits>before);
         Select(0);
         CheckLevel(ThinkingLevel.High, true);
         Check(config.Model==ModelNames.Flash && config.Thinking==ThinkingLevel.High &&
-            !home.HasResult && Equals(home.TranslateButton.Content, "翻译"),
-            "model switch during work must restore its own level");
+            home.HasResult && home.Result.Text=="编辑正在邀请审稿人。" && Equals(home.TranslateButton.Content, "重译"),
+            "model switch during work must restore the last complete translation and its own level");
         popup.ApplyModels(ModelNames.Pro,ThinkingLevel.High,services.Models,true);
         Check(popup.ModelOptions.Children.Count==2 && popup.ModelLabel.Text=="模型" &&
             popup.LevelLabel.Text=="深度" && popup.ThinkingButton.IsEnabled, "overlay choices");
@@ -470,6 +579,7 @@ internal static partial class Program
                 "overlay offered a local model");
         }
         SavePicker(popup.ModelPopup,"cloud-picker.png");
+        SavePicker(popup.ChoicePopup,"cloud-model-options.png");
         SavePicker(popup.EffortPopup,"cloud-effort.png");
         Check(popup.ThinkingButton.FontFamily.Equals(popup.Output.FontFamily) &&
             ((Button)popup.ModelOptions.Children[0]).FontFamily.Equals(popup.Output.FontFamily) &&

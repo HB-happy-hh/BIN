@@ -14,6 +14,18 @@ $stage = Join-Path $work 'publish'
 $candidate = Join-Path $stage 'BIN.exe'
 $target = Join-Path $root 'dist\BIN'
 $exe = Join-Path $target 'BIN.exe'
+function Publish-BinExecutable([string]$Source, [string]$Destination, [string]$Backup) {
+    # The packaged self-test or an on-access scanner can briefly hold the new file.
+    for ($attempt = 0; ; $attempt++) {
+        try {
+            [IO.File]::Replace($Source, $Destination, $Backup)
+            return
+        } catch [IO.IOException] {
+            if (($_.Exception.HResult -band 0xffff) -notin 32, 33 -or $attempt -ge 20) { throw }
+            Start-Sleep -Milliseconds 400
+        }
+    }
+}
 [IO.Directory]::CreateDirectory($stage) | Out-Null
 try { $lock = [IO.File]::Open((Join-Path $work 'publish.lock'), 'OpenOrCreate', 'ReadWrite', 'None') }
 catch [IO.IOException] { throw '另一次 BIN 发布正在进行，无法取得发布锁。' }
@@ -55,10 +67,8 @@ try {
     } elseif ((Get-FileHash -LiteralPath $candidate).Hash -ne (Get-FileHash -LiteralPath $exe).Hash) {
         # A previous backup can still be mapped while BIN waits for a translation to finish.
         $backup = Join-Path $work ("previous-" + [Guid]::NewGuid().ToString('N') + '.exe.bak')
-        [IO.File]::Replace($candidate, $exe, $backup)
-        Get-ChildItem -LiteralPath $work -File -Filter 'previous-*.exe.bak' |
-            Where-Object { $_.FullName -ne $backup -and $_.Name -match '^previous-[0-9a-f]{32}\.exe\.bak$' } |
-            ForEach-Object { Remove-Item -LiteralPath $_.FullName -ErrorAction SilentlyContinue }
+        Publish-BinExecutable $candidate $exe $backup
+        # Keep earlier rollback files. Publishing must never remove backups in bulk.
     } else {
         [IO.File]::Delete($candidate)
     }

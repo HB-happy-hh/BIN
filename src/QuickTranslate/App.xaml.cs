@@ -27,7 +27,7 @@ public partial class App : Application
     private Mutex? single;
     private EventWaitHandle? reopen;
     private RegisteredWaitHandle? listener;
-    private bool paused, exiting;
+    private bool paused, exiting, switchingEngine;
     private SelectionTranslation? current;
     private CancellationTokenSource? pendingProbe;
     private SelectionRange? candidate;
@@ -67,8 +67,8 @@ public partial class App : Application
         chip = new Overlay();
         chip.Translate += ConfirmOffer;
         preferences = TranslationPreferences.Load();
-        engines = new(new ApiKeyStore(), new DeepSeekClient(), preferences.Model);
-        if (!engines.Configured) preferences = new();
+        engines = new(new ApiKeyStore(), new DeepSeekClient(), preferences.RememberedModel(false));
+        if (!preferences.IsCodex && !engines.Configured) preferences = new();
         home = new Home(engines);
         home.FloatingRequested += OpenOverlay;
         home.SettingsRequested += OpenSettings;
@@ -80,6 +80,7 @@ public partial class App : Application
         overlay.CopyRequested += CopyTranslation;
         overlay.AlternateRequested += Translate;
         overlay.ModelRequested += SwitchOverlayModel;
+        overlay.EngineRequested += SwitchOverlayEngine;
         overlay.SettingsRequested += OpenSettings;
         input = new InputMonitor();
         home.NativeSizingChanged += active => input.SizingHome = active;
@@ -95,7 +96,7 @@ public partial class App : Application
             overlay.MoveDrag(pointer);
             if (released) overlay.EndDrag();
         };
-        input.EscapePressed += () => { if (!overlay.CloseMenus()) Dismiss(); };
+        input.EscapePressed += () => { if (!CodexConnectionDialog.IsOpen && !overlay.CloseMenus()) Dismiss(); };
         input.OutsideInput += () => { ModeTransition.Cancel(); overlay.CloseMenus(); ClearOffer(); };
         input.Selected += Probe;
         input.Pulse += CheckSource;
@@ -123,7 +124,8 @@ public partial class App : Application
         if (resume != null) RestoreDesktop(resume);
         else if (!e.Args.Contains("--tray") || (paused && !startPaused)) OpenHome();
         StartLocalUpdates();
-        if (engines.Configured) _ = RefreshModelsAsync();
+        if (preferences.IsCodex) _ = RestoreCodexAsync();
+        else if (engines.Configured) _ = RefreshModelsAsync();
         if (e.Args.Contains("--deepseek-settings"))
             Dispatcher.InvokeAsync(() => OpenSettings(null));
     }
@@ -131,8 +133,26 @@ public partial class App : Application
     private void UpdateModels()
     {
         home.ApplyPreferences(preferences);
-        overlay.ApplyModels(preferences.Model, preferences.Thinking, engines.Models, engines.Configured, preferences.CloudContext);
-        chip.ApplyModels(preferences.Model, preferences.Thinking, engines.Models, engines.Configured, preferences.CloudContext);
+        var models = preferences.IsCodex ? engines.CodexModels : engines.Models;
+        bool configured = preferences.IsCodex ? engines.CodexReady : engines.Configured;
+        overlay.ApplyModels(preferences.Model, preferences.Thinking, models, configured, preferences.CloudContext);
+        chip.ApplyModels(preferences.Model, preferences.Thinking, models, configured, preferences.CloudContext);
+    }
+
+    private async Task RestoreCodexAsync()
+    {
+        try
+        {
+            await engines.ConnectCodexAsync(lifetime.Token, interactive: false);
+            if (exiting) return;
+            var next = preferences.IsCodex && engines.CodexModels.Contains(preferences.Model)
+                ? preferences.SelectModel(preferences.Model) : preferences;
+            if (next != preferences) StorePreferences(next);
+            else UpdateModels();
+            settings?.ReloadModels();
+        }
+        catch (OperationCanceledException) { }
+        catch (InvalidOperationException) { /* User-initiated refresh or translation can retry. */ }
     }
 
     private async Task RefreshModelsAsync()
@@ -141,9 +161,9 @@ public partial class App : Application
         {
             await engines.RefreshAsync(null, lifetime.Token);
             if (exiting) return;
-            if (preferences.IsCloud && !engines.Models.Contains(preferences.Model))
+            if (preferences.IsCloud && !preferences.IsCodex && !engines.Models.Contains(preferences.Model))
             {
-                ChangePreferences(new());
+                UpdateModels();
                 tray.ShowBalloonTip(4000, "BIN", "上次选择的 DeepSeek 模型已不可用，请重新选择。", Forms.ToolTipIcon.Info);
             }
             else UpdateModels();
@@ -174,9 +194,8 @@ public partial class App : Application
         live?.Attach(dialog);
         dialog.CredentialChanged += () =>
         {
-            home.ResetTranslation();
-            ChangePreferences(engines.Configured && engines.Models.Contains(preferences.Model)
-                ? preferences with { CloudContext = false } : new());
+            if (!preferences.IsCodex) home.ResetTranslation();
+            ChangePreferences(preferences.WithoutDeepSeekContext());
         };
         dialog.Closed += (_, _) => SettingsClosed(dialog);
         ModeTransition.OpenSettings(dialog, animate: restore == null);
@@ -187,10 +206,7 @@ public partial class App : Application
         settings = null;
         if (exiting) return;
         var next = preferences;
-        if (!engines.Configured) next = new();
-        else if (dialog.Confirmed) next = dialog.Draft;
-        else if (dialog.ModelsVerified && next.IsCloud && !engines.Models.Contains(next.Model))
-            next = new();
+        if (dialog.Confirmed) next = dialog.Draft;
         if (dialog.Confirmed && dialog.SelectionEnabled == paused) SetPaused(!dialog.SelectionEnabled);
         if (next == preferences) UpdateModels();
         else ChangePreferences(next);
@@ -199,7 +215,7 @@ public partial class App : Application
     private void ChangePreferences(TranslationPreferences value)
     {
         if (exiting || value == preferences) return;
-        Dismiss();
+        ClearOffer();
         StorePreferences(value);
     }
 
@@ -211,19 +227,63 @@ public partial class App : Application
             tray.ShowBalloonTip(3000, "BIN", "当前窗口的设置已更新，未能保存到本机。", Forms.ToolTipIcon.Warning);
     }
 
+    private async void SwitchOverlayEngine(bool codex)
+    {
+        if (switchingEngine || current is not { } job || paused || exiting) return;
+        switchingEngine = true;
+        var before = preferences;
+        try
+        {
+            if (codex)
+            {
+                if (!before.CodexApproved && !engines.CodexReady &&
+                    !CodexConnectionDialog.Confirm(overlay)) return;
+                if (!engines.CodexReady) await engines.ConnectCodexAsync(lifetime.Token);
+            }
+            else
+            {
+                if (!engines.Configured) { OpenSettings("deepseek"); return; }
+                if (engines.Models.Length == 0 || before.IsCodex)
+                    await engines.RefreshAsync(null, lifetime.Token);
+            }
+            if (exiting || paused || current != job || preferences != before) return;
+            var choices = codex ? engines.CodexModels : engines.Models;
+            string model = before.RememberedModel(codex);
+            if (model.Length == 0) model = codex ? engines.CodexDefault : choices.FirstOrDefault() ?? "";
+            if (!choices.Contains(model)) { OpenSettings(codex ? "codex" : "deepseek"); return; }
+            ApplyOverlayChoice(job, before.SelectModel(model));
+        }
+        catch (OperationCanceledException) { }
+        catch (InvalidOperationException ex)
+        {
+            if (!exiting && current == job)
+                MessageBox.Show(overlay, ex.Message, "BIN", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        finally { switchingEngine = false; }
+    }
+
     private void SwitchOverlayModel(string model, ThinkingLevel thinking)
     {
-        if (current is not { } job || paused || exiting) return;
-        if (!engines.Configured || !ModelNames.IsCloudId(model) || !engines.Models.Contains(model))
+        if (switchingEngine || current is not { } job || paused || exiting) return;
+        if (preferences.IsCodex
+            ? !engines.CodexReady || !engines.CodexModels.Contains(model)
+            : !engines.Configured || !engines.Models.Contains(model))
         { OpenSettings(null); return; }
         if (model == preferences.Model && thinking == preferences.Thinking) return;
         var next = model == preferences.Model
             ? preferences.WithThinking(thinking) : preferences.SelectModel(model);
-        if (confirming) ClearOffer();
-        // Choosing a model must not submit unconfirmed text from Home.
-        if (job.Submitted) ReplaceTranslation(new SelectionTranslation(overlay, job.Source));
-        StorePreferences(next);
-        if (job.Submitted) Translate();
+        ApplyOverlayChoice(job, next);
+    }
+
+    private void ApplyOverlayChoice(SelectionTranslation job, TranslationPreferences next)
+    {
+        if (next == preferences) { UpdateModels(); return; }
+        if (job.Busy)
+        {
+            job.Cancel();
+            if (!job.RestorePrevious("")) overlay.Error("翻译已取消。");
+        }
+        ChangePreferences(next);
     }
 
     // Check packaged resources and request state without desktop hooks, credentials or network calls.
@@ -360,7 +420,7 @@ public partial class App : Application
     {
         // Settings is modeless. Only the saved pause state controls external
         // selections. InputMonitor already excludes BIN's own windows.
-        if (paused || exiting) return;
+        if (paused || exiting || switchingEngine || CodexConnectionDialog.IsOpen) return;
         SelectionTrace.Mark("ReadSelection");
         ClearOffer();
         var probe = pendingProbe = new CancellationTokenSource();
@@ -451,15 +511,13 @@ public partial class App : Application
         if (!first) overlay.Begin(original);
         var warning = saved == null ? Home.InputWarning(original) : saved.Warning;
         if (warning != null) { overlay.Error(warning, false); return; }
-        if (!engines.Configured || !preferences.IsCloud)
+        if (!engines.CanTranslate(preferences))
         {
-            overlay.Error(engines.Configured
-                ? "请点击上方「模型」选择翻译模型。"
-                : "请点击上方「模型」，在「模型设置」中配置 DeepSeek API Key。", retry: !job.Submitted);
+            overlay.Error("请点击上方「模型」，选择翻译引擎和模型。");
             return;
         }
         // A retry must not borrow a new selection's context or override a later opt-out.
-        bool reread = !first && pendingProbe == null && job.NeedsTranslation &&
+        bool reread = !first && pendingProbe == null && job.NeedsTranslationFor(preferences) &&
             saved != null && TranslationStrategy.ShouldReadContext(preferences, text) && Desktop.GetForegroundWindow() == saved.Window;
         async Task<string?> ReadAgain(CancellationToken token)
         {

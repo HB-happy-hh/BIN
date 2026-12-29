@@ -44,7 +44,7 @@ public partial class App
 
     private bool CanReload() => !exiting && !confirming && pendingProbe == null && !ModeTransition.IsRunning &&
         !home.ReloadBusy && !input.SizingHome && current?.Busy != true && !overlay.IsDragging &&
-        (current == null || overlay.IsPinned) && !overlay.ModelPopup.IsOpen && !overlay.EffortPopup.IsOpen &&
+        (current == null || overlay.IsPinned) && !overlay.AnyMenuOpen && !switchingEngine && !CodexConnectionDialog.IsOpen &&
         tray.ContextMenuStrip?.Visible != true && Mouse.Captured == null && Mouse.LeftButton == MouseButtonState.Released &&
         (settings == null || (settings.IsVisible && settings.CanReload(preferences, paused))) &&
         Environment.TickCount64 - lastEditorChange >= 1500;

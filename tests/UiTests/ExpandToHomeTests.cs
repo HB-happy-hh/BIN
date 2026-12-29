@@ -70,7 +70,14 @@ internal static partial class Program
                 Check(Desktop.SetWindowPos(blocker, 0, 0, 0, 0, 0, 0x0013) && !AboveBlocker(),
                     "the normal editor must start behind the other window");
                 bool visibleAtClose = false;
-                layer.Closed += (_, _) => visibleAtClose = AboveBlocker() && AppCloaked(home) != true;
+                var foreground = Desktop.GetForegroundWindow();
+                bool onTop = false, cloaked = false;
+                layer.Closed += (_, _) =>
+                {
+                    onTop = AboveBlocker();
+                    cloaked = AppCloaked(home) == true;
+                    visibleAtClose = onTop && !cloaked;
+                };
                 if (timeout)
                 {
                     // Expire the fallback timer before the first render tick.
@@ -79,7 +86,7 @@ internal static partial class Program
                 Until(() => { }, () => !ModeTransition.IsRunning);
                 Check(visibleAtClose && AboveBlocker() && home.IsVisible && !popup.IsVisible &&
                     (Desktop.GetStyle(editor.Handle, -20) & 8) == 0 && !home.Topmost,
-                    $"expansion dropped Home behind a normal window or left it topmost (timeout={timeout})");
+                    $"expand timeout={timeout}, at close above={onTop}, cloaked={cloaked}, now above={AboveBlocker()}, visible={home.IsVisible}, popup={popup.IsVisible}, topmost={home.Topmost}, foreground changed={foreground!=Desktop.GetForegroundWindow()}");
                 Check(home.Entry.Text == source && home.Result.Text == result && home.HasResult,
                     "expansion must preserve the source and translation");
             }

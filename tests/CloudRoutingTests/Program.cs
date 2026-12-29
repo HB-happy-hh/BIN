@@ -57,7 +57,7 @@ Check(TranslationPreferences.Load(prefsFile) == flash.WithThinking(ThinkingLevel
 File.WriteAllText(prefsFile, "False\nmodels-v1\ndeepseek-flash\nFalse\nTrue\n");
 Check(TranslationPreferences.Load(prefsFile) == shared, "existing cloud consent lost");
 Check(empty.WithThinking(ThinkingLevel.Max) == empty && !empty.ReadContext, "unconfigured effort changed");
-Check(Enum.GetValues<ThinkingLevel>().Select(ModelNames.LevelLabel).SequenceEqual(["关闭", "轻度", "深度", "最高"]),
+Check(ModelNames.Levels(ModelNames.Flash).Select(ModelNames.LevelLabel).SequenceEqual(["关闭", "轻度", "深度", "最高"]),
     "wrong strength choices");
 var lightweight = pro.SelectModel(ModelNames.Flash);
 Check(lightweight.Thinking == ThinkingLevel.Off, "new model inherited previous effort");
@@ -249,6 +249,7 @@ using (var corrupted = new TranslationEngines(store, new DeepSeekClient(corrupte
     Check(corrupted.Configured && corrupted.KeyError == null && store.Read() == initialKey, "cannot replace damaged key");
     corrupted.Disconnect();
 }
+await CodexTests.Run(folder, Check, token);
 Console.WriteLine($"Passed {checks} cloud routing checks with {http.Calls.Count + corruptedHttp.Calls.Count} in-memory HTTP requests.");
 
 sealed class MockProvider : HttpMessageHandler
