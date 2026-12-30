@@ -44,7 +44,20 @@ Set-Location BIN
 & './dist/BIN/BIN.exe'
 ```
 
-维护者发布新版时，先修改 `src/QuickTranslate/QuickTranslate.csproj` 的三段版本号，再执行 `.\package-release.ps1`。将 `artifacts/releases/vX.Y.Z` 下的 `BIN-win-x64.exe` 和 `BIN-update.json` 一起上传至对应标签的 GitHub 正式版并设为最新。检查更新优先读取 GitHub API，遇到限流或网络故障时使用随包清单。普通代码推送不会触发更新。
+## 维护者发版
+
+普通推送只更新源码。将要发布的提交推到 `main` 后，给它打一个新的 `vX.Y.Z` 标签并推送。以发布 0.7.3 为例，在包含目标提交的本地分支上执行
+
+```powershell
+git tag v0.7.3
+git push origin v0.7.3
+```
+
+[Release BIN](https://github.com/HB-happy-hh/BIN/actions/workflows/release.yml) 在 Windows 上运行离线测试、构建和自检，用标签版本生成 `BIN-win-x64.exe` 和 `BIN-update.json`。上传到草稿并核对大小、版本及 SHA-256 后才会发布为最新正式版。工作流使用 GitHub 提供的临时令牌，无需另配个人令牌。
+
+- 标签版本须高于上个正式版，不低于项目版本。预发布标签和普通分支推送不会触发发版。可在打标签前提交 `docs/releases/v0.7.3.md` 作为本版说明。
+- 本地验证可运行 `.\.github\scripts\Test-Bin.ps1 -Desktop` 和 `.\package-release.ps1 -ReleaseTag v0.7.3`。本地脚本不会上传文件。未指定标签时，本地打包沿用项目版本。
+- 遇到临时网络故障，可在 Actions 中重跑失败的任务。若草稿已有不同内容，工作流会停止。已公开的版本不会被覆盖。如需修复代码，请推送新的更高版本标签。
 
 欢迎大家提交PR ，issue，持续改进项目~
 

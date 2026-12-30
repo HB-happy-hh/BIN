@@ -1,3 +1,5 @@
+param([ValidatePattern('\A[0-9]+\.[0-9]+\.[0-9]+\z')][string]$ReleaseVersion)
+
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
@@ -41,6 +43,7 @@ try {
         '-p:UseSharedCompilation=false', '-p:PublishSingleFile=true',
         '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:DebugType=None'
     )
+    if ($ReleaseVersion) { $publishArgs += "-p:Version=$ReleaseVersion" }
     & $sdk @publishArgs
     if ($LASTEXITCODE -ne 0) { throw "发布失败 $LASTEXITCODE" }
     $output = Join-Path $work 'self-test.txt'

@@ -1,6 +1,6 @@
 #requires -Version 7.0
 [CmdletBinding()]
-param([switch]$SkipBuild)
+param([switch]$SkipBuild, [string]$ReleaseTag)
 
 $ErrorActionPreference = 'Stop'
 $projectPath = Join-Path $PSScriptRoot 'src\QuickTranslate\QuickTranslate.csproj'
@@ -12,7 +12,18 @@ if ($version -cnotmatch '\A(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}\z') {
     throw "正式发布需要 X.Y.Z 格式的版本号，当前为 $version。"
 }
 
-if (!$SkipBuild) { & (Join-Path $PSScriptRoot 'build.ps1') }
+if ($PSBoundParameters.ContainsKey('ReleaseTag')) {
+    if ($ReleaseTag -cnotmatch '\Av(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){2}\z') {
+        throw '正式发布标签必须为 vX.Y.Z，数字不能有前导零。'
+    }
+    $tagVersion = [version]$ReleaseTag.Substring(1)
+    if ($tagVersion -lt [version]$version -or $tagVersion.Major -gt 65534 -or
+        $tagVersion.Minor -gt 65534 -or $tagVersion.Build -gt 65534) {
+        throw "标签版本不能低于项目版本 $version，每段数字最大为 65534。"
+    }
+    $version = $tagVersion.ToString()
+}
+if (!$SkipBuild) { & (Join-Path $PSScriptRoot 'build.ps1') -ReleaseVersion $version }
 
 $source = Join-Path $PSScriptRoot 'dist\BIN\BIN.exe'
 $tag = "v$version"
