@@ -95,7 +95,7 @@ public partial class Overlay
             Message.Foreground == Brushes.SaddleBrown);
     }
 
-    internal void RestoreReload(OverlayReload state)
+    internal void RestoreReload(OverlayReload state, bool show = true)
     {
         // Reuse the last physical position without reading the old selection.
         manualPosition = new Pin(new Point(state.X, state.Y), default);
@@ -117,6 +117,7 @@ public partial class Overlay
         }
         ShowOriginal(state.OriginalOpen);
         SetMini(state.Mini);
+        if (!show) return;
         ShowResult();
         Body.ScrollToVerticalOffset(state.BodyOffset);
         MiniOutput.ScrollToVerticalOffset(state.MiniOffset);

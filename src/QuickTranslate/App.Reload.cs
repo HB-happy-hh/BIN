@@ -22,13 +22,17 @@ public partial class App
 
     private void StartLocalUpdates()
     {
+        home.Entry.TextChanged += (_, _) => lastEditorChange = Environment.TickCount64;
+        home.Entry.SelectionChanged += (_, _) => lastEditorChange = Environment.TickCount64;
         if (LocalTools() is not { } directory) return;
         updateDirectory = directory;
         // A receipt lets the build operator distinguish a running update from a staged one.
         try { File.WriteAllText(Path.Combine(directory, "bin-live.active"), ReleaseHandoff.BuildId); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        home.Entry.TextChanged += (_, _) => lastEditorChange = Environment.TickCount64;
-        home.Entry.SelectionChanged += (_, _) => lastEditorChange = Environment.TickCount64;
+        // A downloaded release can be newer than the last local build marker.
+        var signal = Path.Combine(directory, "bin-live.release");
+        if (File.GetLastWriteTimeUtc(signal) < File.GetLastWriteTimeUtc(Environment.ProcessPath!))
+            handledPublish = File.GetLastWriteTimeUtc(signal);
         updateTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
         updateTimer.Tick += CheckLocalUpdate;
         updateTimer.Start();
@@ -73,7 +77,7 @@ public partial class App
     // files on source saves, and never serialize the editor contents on an ordinary tick.
     private async void CheckLocalUpdate(object? sender, EventArgs e)
     {
-        if (exiting || updateDirectory == null || updateTimer == null) return;
+        if (exiting || updateDirectory == null || updateTimer == null || releases?.Busy == true) return;
         var signal = new FileInfo(Path.Combine(updateDirectory, "bin-live.release"));
         if (!signal.Exists || signal.LastWriteTimeUtc == handledPublish) return;
         string build;

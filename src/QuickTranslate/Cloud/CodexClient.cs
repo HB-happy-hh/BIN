@@ -129,7 +129,7 @@ internal sealed class CodexClient : ICodexClient
                 transport = start(workspace, blocked);
                 await CallAsync("initialize", new
                 {
-                    clientInfo = new { name = "bin_translate", title = "BIN", version = "0.6.0" },
+                    clientInfo = new { name = "bin_translate", title = "BIN", version = typeof(CodexClient).Assembly.GetName().Version!.ToString(3) },
                     capabilities = new { experimentalApi = true }
                 }, ct);
                 await SendAsync(new { method = "initialized", @params = new { } }, ct);

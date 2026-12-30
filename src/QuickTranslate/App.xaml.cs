@@ -48,7 +48,21 @@ public partial class App : Application
             return;
         }
         DesktopReload? resume = null;
-        if (e.Args.Contains("--live-reload"))
+        string? cleanupToken = null;
+        if (e.Args.Contains("--release-update"))
+        {
+            cleanupToken = Environment.GetEnvironmentVariable(ReleaseHandoff.CleanupVariable);
+            Environment.SetEnvironmentVariable(ReleaseHandoff.CleanupVariable, null);
+            // Exercise the new binary and the incoming session before the old
+            // process commits. An unavailable or incompatible child rolls back.
+            if (string.IsNullOrEmpty(cleanupToken) ||
+                (resume = ReleaseHandoff.Receive(state => CheckInstallation(state) == 0)) == null)
+            {
+                Shutdown(1);
+                return;
+            }
+        }
+        else if (e.Args.Contains("--live-reload"))
         {
             if (LocalTools() == null || (resume = ReleaseHandoff.Receive()) == null)
             {
@@ -96,7 +110,7 @@ public partial class App : Application
             overlay.MoveDrag(pointer);
             if (released) overlay.EndDrag();
         };
-        input.EscapePressed += () => { if (!CodexConnectionDialog.IsOpen && !overlay.CloseMenus()) Dismiss(); };
+        input.EscapePressed += () => { if (updateWindow?.IsActive != true && !CodexConnectionDialog.IsOpen && !overlay.CloseMenus()) Dismiss(); };
         input.OutsideInput += () => { ModeTransition.Cancel(); overlay.CloseMenus(); ClearOffer(); };
         input.Selected += Probe;
         input.Pulse += CheckSource;
@@ -108,6 +122,7 @@ public partial class App : Application
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("打开 BIN", null, (_, _) => OpenHome());
         menu.Items.Add("设置", null, (_, _) => OpenSettings(null));
+        menu.Items.Add(updateItem);
         menu.Items.Add("创建桌面快捷方式", null, (_, _) => CreateDesktopShortcut());
         toggle = new Forms.ToolStripMenuItem("暂停划词", null, (_, _) => Toggle());
         menu.Items.Add(toggle);
@@ -124,6 +139,7 @@ public partial class App : Application
         if (resume != null) RestoreDesktop(resume);
         else if (!e.Args.Contains("--tray") || (paused && !startPaused)) OpenHome();
         StartLocalUpdates();
+        StartReleaseUpdates(cleanupToken);
         if (preferences.IsCodex) _ = RestoreCodexAsync();
         else if (engines.Configured) _ = RefreshModelsAsync();
         if (e.Args.Contains("--deepseek-settings"))
@@ -287,7 +303,7 @@ public partial class App : Application
     }
 
     // Check packaged resources and request state without desktop hooks, credentials or network calls.
-    private static int CheckInstallation()
+    private static int CheckInstallation(DesktopReload? incoming = null)
     {
         // Construct all three packaged views before a build is allowed to replace a working BIN.
         var isolated = System.IO.Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N") + ".test-key");
@@ -295,6 +311,7 @@ public partial class App : Application
         var editor = new Home(service) { ClosingApp = true };
         var panel = new DeepSeekSettings(service, null);
         var view = new Overlay();
+        var updates = new UpdateWindow();
         try
         {
             var size = (double)editor.FindResource("TranslationFontSize");
@@ -323,9 +340,18 @@ public partial class App : Application
             var snapshot = editor.CaptureReload();
             editor.Entry.Clear();
             editor.RestoreReload(snapshot);
-            return editor.Entry.Text == "draft" && !editor.HasResult ? 0 : 7;
+            if (editor.Entry.Text != "draft" || editor.HasResult) return 7;
+            if (incoming != null)
+            {
+                editor.RestoreReload(incoming.Home with { Visible = false });
+                if (incoming.Overlay is { } card) view.RestoreReload(card, show: false);
+                if (incoming.Settings is { } setup) { panel.Width = setup.Width; panel.Height = setup.Height; }
+                if (editor.Entry.Text != incoming.Home.Source || editor.Result.Text != incoming.Home.Result ||
+                    (incoming.Overlay is { } saved && view.Output.Text != saved.Output)) return 10;
+            }
+            return 0;
         }
-        finally { view.Close(); panel.Close(); editor.Close(); }
+        finally { updates.Close(); view.Close(); panel.Close(); editor.Close(); }
     }
 
     private void OpenHome()
@@ -557,7 +583,7 @@ public partial class App : Application
 
     private void RestartApp()
     {
-        if (exiting) return;
+        if (exiting || DeferForUpdate(restart: true)) return;
         try
         {
             var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
@@ -578,12 +604,14 @@ public partial class App : Application
 
     private void ExitApp()
     {
-        if (exiting) return;
+        if (exiting || DeferForUpdate(restart: false)) return;
         exiting = true;
         ModeTransition.Cancel();
         StopLocalUpdates();
         live?.Dispose();
         lifetime.Cancel();
+        updateWindow?.Close();
+        releases?.Dispose();
         settings?.CloseImmediately();
         listener?.Unregister(null);
         Dismiss();

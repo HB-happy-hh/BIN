@@ -20,7 +20,9 @@ internal static class ReleaseHandoff
     private const int MaxLength = 4 * 1024 * 1024;
     private static readonly Encoding Utf8 = new UTF8Encoding(false);
 
-    internal static DesktopReload? Receive()
+    internal const string CleanupVariable = "BIN_UPDATE_BACKUP";
+
+    internal static DesktopReload? Receive(Func<DesktopReload, bool>? prepare = null)
     {
         if (!Console.IsInputRedirected || !Console.IsOutputRedirected) return null;
         try
@@ -36,6 +38,7 @@ internal static class ReleaseHandoff
             // A new layout must be able to represent the entire previous session before we commit.
             if (state?.Home == null || (state.Overlay == null) != (state.Current == null) ||
                 JsonSerializer.Serialize(state) != data) return null;
+            if (prepare != null && !prepare(state)) return null;
             toParent.WriteLine("ready");
             return fromParent.ReadLine() == "commit" ? state : null;
         }
@@ -44,7 +47,7 @@ internal static class ReleaseHandoff
 
     // False means the user is still working. Closing stdin makes an uncommitted child exit.
     internal static async Task<bool> SendAsync(string expectedBuild, Func<DesktopReload?> capture,
-        CancellationToken cancellation)
+        CancellationToken cancellation, string? cleanupToken = null)
     {
         var start = new ProcessStartInfo(Environment.ProcessPath!)
         {
@@ -52,7 +55,8 @@ internal static class ReleaseHandoff
             RedirectStandardInput = true, RedirectStandardOutput = true,
             StandardInputEncoding = Utf8, StandardOutputEncoding = Utf8
         };
-        start.ArgumentList.Add("--live-reload");
+        start.ArgumentList.Add(cleanupToken == null ? "--live-reload" : "--release-update");
+        if (cleanupToken != null) start.Environment[CleanupVariable] = cleanupToken;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
         var token = timeout.Token;

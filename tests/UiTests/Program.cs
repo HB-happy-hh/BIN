@@ -708,10 +708,13 @@ internal static partial class Program
     [STAThread]
     static void Main(string[] args)
     {
-        if (Array.IndexOf(args, "--live-reload") >= 0)
+        if (Array.IndexOf(args, "--live-reload") >= 0 || Array.IndexOf(args, "--release-update") >= 0)
         {
             // Child side of the real anonymous-pipe test. Never start the product.
-            Environment.ExitCode = ReleaseHandoff.Receive() == null ? 1 : 0;
+            bool Prepare(DesktopReload state) => Array.IndexOf(args, "--release-update") < 0 ||
+                (Environment.GetEnvironmentVariable(ReleaseHandoff.CleanupVariable) == "test-receipt" &&
+                 state.Home.Source.Contains("ready\ncommit", StringComparison.Ordinal));
+            Environment.ExitCode = ReleaseHandoff.Receive(Prepare) == null ? 1 : 0;
             return;
         }
         var app=new TestApplication();
@@ -748,6 +751,7 @@ internal static partial class Program
         CheckLiveXaml();
         CheckWindowReload();
         CheckDesktopShortcut();
+        CheckUpdateWindow();
         CheckReleaseHandoff();
         if (Array.IndexOf(args,"--native-menus")>=0)
         {

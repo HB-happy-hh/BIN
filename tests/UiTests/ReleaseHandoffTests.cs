@@ -34,6 +34,12 @@ internal static partial class Program
             Until(() => transfer = Send(() => throw new Exception("sent data to the wrong build"), Guid.NewGuid().ToString("N")),
                 () => transfer.IsCompleted);
             Check(transfer.Exception?.InnerException is InvalidDataException, "unexpected build accepted the session");
+            Until(() => transfer = ReleaseHandoff.SendAsync(ReleaseHandoff.BuildId, () => state,
+                CancellationToken.None, "test-receipt"), () => transfer.IsCompleted);
+            Check(transfer.GetAwaiter().GetResult(), "new release could not read the receipt and anonymous session");
+            Until(() => transfer = ReleaseHandoff.SendAsync(ReleaseHandoff.BuildId, () => state,
+                CancellationToken.None, "rejected-receipt"), () => transfer.IsCompleted);
+            Check(transfer.Exception?.InnerException is InvalidDataException, "a failed child preflight must not commit");
         }
         finally { setup.Close(); home.Close(); }
     }
