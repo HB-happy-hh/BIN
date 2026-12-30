@@ -194,7 +194,7 @@ internal static partial class Program
             "no implicit Codex connection when the dialog cannot be confirmed");
         service.ConnectCodexAsync(CancellationToken.None).GetAwaiter().GetResult();
         Pick(first, "codex");
-        Save(first,372,412,"settings-codex.png");
+        Save(first,372,(int)first.Height,"settings-codex.png");
         Check(first.Draft.IsCodex && first.Draft.CodexApproved && first.EngineText.Text == "Codex" &&
             first.KeySection.Visibility == Visibility.Collapsed && first.ModelText.Text=="GPT Demo" &&
             first.ThinkingText.Text=="中" && first.SaveSettings.IsEnabled && !service.Configured &&
@@ -322,7 +322,7 @@ internal static partial class Program
         Check(asked==null && !popup.ModelPopup.IsOpen && client.Visits==0, "clicked before configured");
         int credentialChanges=0;
         settings.CredentialChanged+=()=>credentialChanges++;
-        Save(settings,372,412,"settings-first.png");
+        Save(settings,372,(int)settings.Height,"settings-first.png");
         var engines = settings.CreateEngineMenu();
         RenderPreview(engines,(int)engines.Width,0,"settings-engines.png",System.Windows.Media.Brushes.White);
         Check(settings.EngineText.Text=="请选择翻译引擎" && settings.KeySection.Visibility==Visibility.Collapsed &&
@@ -330,7 +330,7 @@ internal static partial class Program
             engines.Items.OfType<MenuItem>().Select(item=>item.Tag).SequenceEqual(new object[]{"codex","deepseek"}) &&
             settings.CanReload(config,false), "a fresh install must not silently select an engine");
         Choose((MenuItem)engines.Items[1]);
-        Save(settings,372,464,"cloud-settings.png");
+        Save(settings,372,(int)settings.Height,"cloud-settings.png");
         Check(settings.KeyState.Text=="未配置" && settings.KeyState.Visibility==Visibility.Collapsed &&
             settings.KeyField.Visibility==Visibility.Visible &&
             settings.GetKey.Visibility==Visibility.Visible && settings.ChangeKey.Visibility==Visibility.Collapsed &&
@@ -356,7 +356,7 @@ internal static partial class Program
                 "verification must lock out concurrent submissions");
             Click(settings.Verify);
         },()=>settings.Verify.IsEnabled);
-        Save(settings,372,464,"settings-first-error.png");
+        Save(settings,372,(int)settings.Height,"settings-first-error.png");
         Check(Math.Abs(settings.Verify.TranslatePoint(new Point(),(UIElement)settings.Content).X-verifyX)<=1 &&
             settings.Feedback.ActualHeight<24, "an invalid key should not shift the first-use form");
         Check(!services.Configured && settings.KeyState.Text=="未配置" &&
@@ -391,7 +391,7 @@ internal static partial class Program
             Check(offline.ModelOption.IsEnabled, "cancelling an edit should restore the refresh action");
             offline.Close();
         }
-        Save(settings,372,464,"cloud-connected.png");
+        Save(settings,372,(int)settings.Height,"cloud-connected.png");
         Check(settings.KeyState.Text=="已配置" && !settings.KeyState.Focusable && settings.KeyState.ContextMenu==null &&
             settings.KeyState.Visibility==Visibility.Visible && settings.ChangeKey.Visibility==Visibility.Visible &&
             settings.KeyField.Visibility==Visibility.Collapsed && settings.GetKey.Visibility==Visibility.Collapsed &&
@@ -501,10 +501,10 @@ internal static partial class Program
             Math.Abs(Top(settings.KeyField)-Top(settings.Verify))<=1 &&
             Math.Abs(Top(settings.KeyTitle)-narrowKeyTop)<=1 && Math.Abs(Top(settings.SelectionOption)-narrowToggleTop)<=1,
             "replacement controls overlapped at minimum width");
-        Save(settings,372,464,"settings-replace.png");
+        Save(settings,372,(int)settings.Height,"settings-replace.png");
         double modelTop = Top(settings.ModelOption), keyTop = Top(settings.KeyTitle), toggleTop = Top(settings.SelectionOption);
         Click(settings.CancelChange);
-        Save(settings,372,464,"settings-selected.png");
+        Save(settings,372,(int)settings.Height,"settings-selected.png");
         Check(Math.Abs(Top(settings.ModelOption)-modelTop)<=1 && Math.Abs(Top(settings.KeyTitle)-keyTop)<=1 &&
             Math.Abs(Top(settings.SelectionOption)-toggleTop)<=1 &&
             settings.Draft.Thinking==ThinkingLevel.High && settings.Draft.Model==ModelNames.Flash,
@@ -517,7 +517,7 @@ internal static partial class Program
         Click(invalid.ChangeKey);
         invalid.KeyEntry.Password="bad-test";
         Until(()=>Click(invalid.Verify),()=>invalid.Verify.IsEnabled);
-        foreach (var (width,height,name) in new[] { (372,464,"settings-key-error.png"),(340,300,"settings-key-error-narrow.png") })
+        foreach (var (width,height,name) in new[] { (372,(int)invalid.Height,"settings-key-error.png"),(340,300,"settings-key-error-narrow.png") })
         {
             Save(invalid,width,height,name);
             var offset = invalid.Feedback.TranslatePoint(new Point(),invalid.KeyField);
@@ -529,7 +529,7 @@ internal static partial class Program
                 "replacement error must align below the editor and above the model without changing preferences");
         }
         Click(invalid.CancelChange);
-        Save(invalid,372,464,"settings-c-configured.png");
+        Save(invalid,372,(int)invalid.Height,"settings-c-configured.png");
         Check(invalid.KeyState.Visibility==Visibility.Visible && invalid.KeyEntry.Password=="" &&
             invalid.Draft.Model==ModelNames.Pro && invalid.ContextOption.IsChecked==true &&
             invalid.CreateThinkingMenu().Items.OfType<MenuItem>().Single(b=>b.IsChecked).Tag is ThinkingLevel.Max,

@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -31,22 +31,17 @@ internal sealed class CodexProcess : ICodexTransport
         "default_mode_request_user_input", "sleep_tool", "current_time_reminder"
     ];
 
-    internal static string Executable()
+    private static Process Launch(string workspace, string[] disabledMcp)
     {
-        // npm's codex.cmd and codex.ps1 both wrap this native executable.
-        string npm = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            @"npm\node_modules\@openai\codex");
-        var candidates = new List<string>();
-        foreach (var folder in new[] { Path.Combine(npm, @"node_modules\@openai\codex-win32-x64"), npm })
-            foreach (string suffix in new[] { @"bin\codex.exe", @"codex\codex.exe" })
-                candidates.Add(Path.Combine(folder, @"vendor\x86_64-pc-windows-msvc", suffix));
-        foreach (string folder in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
+        Directory.CreateDirectory(workspace);
+        // Fall back only before starting a server. Never replay a translation.
+        foreach (var executable in CodexInstallation.Candidates().Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var dir = folder.Trim(' ', '"');
-            if (Path.IsPathFullyQualified(dir)) candidates.Add(Path.Combine(dir, "codex.exe"));
+            var start = StartInfo(executable, workspace, disabledMcp);
+            try { if (Process.Start(start) is { } server) return server; }
+            catch (Win32Exception) { /* An app update may have just replaced the package. */ }
         }
-        return candidates.FirstOrDefault(File.Exists) ??
-            throw new CodexFailure("未找到 Codex CLI。请安装 Codex CLI 后重新选择 Codex。");
+        throw new CodexFailure("无法启动 Codex。请安装或更新 Codex 桌面版或 CLI 后重试。");
     }
 
     internal static ProcessStartInfo StartInfo(string executable, string workspace, string[] mcpNames)
@@ -102,13 +97,8 @@ internal sealed class CodexProcess : ICodexTransport
     }
 
     internal CodexProcess(string workspace, string[] disabledMcp)
-        : this(StartInfo(Executable(), workspace, disabledMcp)) { }
-
-    internal CodexProcess(ProcessStartInfo start)
     {
-        Directory.CreateDirectory(start.WorkingDirectory);
-        child = Process.Start(start)
-            ?? throw new InvalidOperationException("无法启动本机 Codex。");
+        child = Launch(workspace, disabledMcp);
         child.StandardInput.NewLine = "\n";
         child.StandardInput.AutoFlush = true;
         // Drain diagnostics without logging user content or allowing stderr to block the child.

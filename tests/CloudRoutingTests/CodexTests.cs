@@ -2,11 +2,25 @@ using QuickTranslate;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using static QuickTranslate.CodexInstallation;
 
 internal static class CodexTests
 {
     internal static async Task Run(string dir, Action<bool, string> check, CancellationToken token)
     {
+        var older = CliVersion("0.156.1");
+        var newer = CliVersion("codex-cli 0.200.0-alpha.3+win32\r\n");
+        check(older == new Version(0, 156, 1) && newer == new Version(0, 200, 0) &&
+            CliVersion(null) == null && CliVersion("codex-cli unknown") == null, "CLI version parsing");
+        check(PreferNewer("desktop", newer, "npm", older).SequenceEqual(["desktop", "npm"]) &&
+            PreferNewer("desktop", older, "npm", newer).SequenceEqual(["npm", "desktop"]), "prefer the newer CLI");
+        check(PreferNewer("desktop", null, null, null).SequenceEqual(["desktop"]) &&
+            PreferNewer(null, null, "npm", null).SequenceEqual(["npm"]) &&
+            !PreferNewer(null, null, null, null).Any(), "single or missing CLI");
+        check(PreferNewer("desktop", null, "npm", newer).SequenceEqual(["desktop", "npm"]) &&
+            PreferNewer("desktop", older, "npm", null).SequenceEqual(["desktop", "npm"]) &&
+            PreferNewer("desktop", newer, "npm", newer).SequenceEqual(["desktop", "npm"]), "unknown or tied CLI versions");
+
         var mock = new Transcript();
         var http = new MockProvider();
         using var provider = new TranslationEngines(new ApiKeyStore(Path.Combine(dir, "not-configured")),
@@ -77,6 +91,26 @@ internal static class CodexTests
         cancel.Cancel();
         try { await pending; throw new Exception("uncancelled Codex response"); }
         catch (OperationCanceledException) { check(mock.Methods.Last() == "turn/interrupt", "missing interrupt"); }
+
+        // Only a newly started transport can see the CLI upgrade.
+        const string original = "codex:gpt-6-astra", added = "codex:gpt-6.3-astra";
+        var previous = mock = new Transcript { Catalog = [("gpt-6-astra", "GPT-6")] };
+        await provider.ConnectCodexAsync(token, interactive: false);
+        check(provider.CodexModels.SequenceEqual([original]) && ModelNames.Full(original) == "GPT-6",
+            "the old catalog must not advertise GPT-6.3");
+        mock = new Transcript { Catalog = [("gpt-6-astra", "GPT-6"), ("gpt-6.3-astra", "GPT-6.3")] };
+        await provider.ConnectCodexAsync(token, interactive: false);
+        check(previous.Disposed && mock.Methods.Count(m => m == "initialize") == 1 &&
+            !mock.Methods.Contains("turn/start") && provider.CodexModels.SequenceEqual([original, added]) &&
+            ModelNames.Full(original) == "GPT-6" && ModelNames.Full(added) == "GPT-6.3",
+            "refresh must restart the server and show both model identities");
+        foreach (string id in new[] { added, original })
+        {
+            var result = await Translate(prefs.SelectModel(id), token);
+            var thread = mock.Requests.Last(r => r.GetProperty("method").ValueEquals("thread/start"));
+            check(result == "河岸" && thread.GetProperty("params").GetProperty("model").GetString() == id["codex:".Length..],
+                "wrong model sent to thread/start for " + id);
+        }
         check(http.Calls.Count == 0, "Codex fell back to DeepSeek");
 
         // A startup reconnect is never allowed to launch a browser. A manual
@@ -105,11 +139,12 @@ internal static class CodexTests
         internal List<JsonElement> Requests { get; } = [];
         internal IEnumerable<string> Methods => Requests.Select(r => r.GetProperty("method").GetString()!);
         internal string[] Blocked = [];
+        internal (string Slug, string Name)[]? Catalog;
         internal string Mode = "normal", LastText = "", Effort = "";
-        internal bool ThreadSafe;
+        internal bool ThreadSafe, Disposed;
         internal TaskCompletionSource Waiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool Exited => false;
-        public void Dispose() => replies.Clear();
+        public void Dispose() { Disposed = true; replies.Clear(); }
         public async Task<string> ReceiveAsync(CancellationToken ct)
         {
             if (replies.TryDequeue(out var response)) return response;
@@ -150,13 +185,18 @@ internal static class CodexTests
                     break;
                 case "model/list":
                     bool second = p.GetProperty("cursor").ValueKind == JsonValueKind.String;
-                    object Model(string slug, string[] levels, bool hidden = false) => new
+                    object Model(string slug, string[] levels, bool hidden = false, string name = "GPT Demo") => new
                     {
-                        model = slug, displayName = "GPT Demo", hidden, isDefault = !second,
+                        model = slug, displayName = name, hidden, isDefault = !second,
                         inputModalities = new[] { "text" }, defaultReasoningEffort = "medium",
                         supportedReasoningEfforts = levels.Select(reasoningEffort => new { reasoningEffort })
                     };
                     string[] standard = ["low", "medium", "high", "xhigh", "max"];
+                    if (Catalog != null)
+                    {
+                        Reply(new { data = Catalog.Select(m => Model(m.Slug, standard, name: m.Name)) });
+                        break;
+                    }
                     object[] data = second ? [Model("gpt-extra", [..standard, "ultra", "persistent"])] :
                         [Model("gpt-demo", standard), Model("hide", standard, true), Model("../bad", standard)];
                     Reply(new { data, nextCursor = second ? null : "page2" });

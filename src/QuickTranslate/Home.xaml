@@ -85,14 +85,17 @@
                     <Path Data="{DynamicResource BinWordmark}" Fill="Black" Width="32" Height="14"
                           HorizontalAlignment="Left" VerticalAlignment="Center" Stretch="Uniform"/>
                 </Border>
-                <Button x:Name="UpdateButton" Visibility="Collapsed" FontSize="12" VerticalAlignment="Center"
-                        Padding="9,3" Margin="4,0,0,0" Background="{DynamicResource CloudWhite}"
-                        WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="查看 BIN 更新"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button x:Name="SettingsButton" Style="{StaticResource CaptionButton}" Background="Transparent"
                         AutomationProperties.Name="设置" ToolTip="设置">
-                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE713;"/>
+                    <Grid Width="28" Height="28" IsHitTestVisible="False">
+                        <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE713;"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Ellipse x:Name="UpdateDot" Visibility="Collapsed" Width="9" Height="9"
+                                 Fill="#E63535" Stroke="White" StrokeThickness="1.25"
+                                 HorizontalAlignment="Right" VerticalAlignment="Top"/>
+                    </Grid>
                 </Button>
                 <Button x:Name="FloatingButton" Style="{StaticResource CaptionButton}" AutomationProperties.Name="回到浮窗">
                     <Button.ToolTip>

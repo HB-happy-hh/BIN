@@ -26,7 +26,7 @@ internal static partial class Program
     static void SavePicker(Popup menu, string file) =>
         RenderPreview((FrameworkElement)menu.Child, 0, 0, file, Brushes.Transparent);
 
-    static void RenderPreview(FrameworkElement grid, int width, int height, string file, Brush background)
+    static void RenderPreview(FrameworkElement grid, int width, int height, string file, Brush background, int scale = 1)
     {
         Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
         if (width == 0 || height == 0)
@@ -42,7 +42,7 @@ internal static partial class Program
         grid.Measure(new Size(width,height));
         grid.Arrange(new Rect(0,0,width,height));
         grid.UpdateLayout();
-        var render=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+        var render=new RenderTargetBitmap(width * scale,height * scale,96 * scale,96 * scale,PixelFormats.Pbgra32);
         var backdrop = new DrawingVisual();
         using (var dc=backdrop.RenderOpen())
             dc.DrawRectangle(background,null,new Rect(0,0,width,height));
@@ -718,6 +718,14 @@ internal static partial class Program
             return;
         }
         var app=new TestApplication();
+        if (Array.IndexOf(args, "--update-preview") >= 0)
+        {
+            CheckUpdateRow();
+            CheckBackgroundUpdate();
+            Console.WriteLine($"Update window checks passed: {passed}");
+            app.Shutdown();
+            return;
+        }
         if (Array.IndexOf(args, "--expand-home") >= 0)
         {
             CheckExpandToHome();
@@ -751,7 +759,8 @@ internal static partial class Program
         CheckLiveXaml();
         CheckWindowReload();
         CheckDesktopShortcut();
-        CheckUpdateWindow();
+        CheckUpdateRow();
+        CheckBackgroundUpdate();
         CheckReleaseHandoff();
         if (Array.IndexOf(args,"--native-menus")>=0)
         {

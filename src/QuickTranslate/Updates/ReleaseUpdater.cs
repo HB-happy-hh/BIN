@@ -7,12 +7,14 @@ namespace QuickTranslate;
 
 internal enum UpdatePhase { Idle, Checking, Current, Available, Downloading, Verifying, Waiting, Installing, Installed, Failed }
 
-// Owned by the UI dispatcher. Only a user's "立即更新" can call ApplyAsync.
-internal sealed class ReleaseUpdater(ReleaseClient client, CancellationToken lifetime, Version? currentVersion = null) : IDisposable
+// Owned by the UI dispatcher. Only the explicit update action can call ApplyAsync.
+internal sealed class ReleaseUpdater(ReleaseClient client, CancellationToken lifetime,
+    Version? currentVersion = null, bool justUpdated = false) : IDisposable
 {
     internal static readonly Version Current = Version.Parse(typeof(ReleaseUpdater).Assembly.GetName().Version!.ToString(3));
-    internal UpdatePhase Phase { get; private set; }
+    internal UpdatePhase Phase { get; private set; } = justUpdated ? UpdatePhase.Current : UpdatePhase.Idle;
     internal BinRelease? Available { get; private set; }
+    internal BinRelease? FailedInstall { get; private set; }
     internal string? Error { get; private set; }
     internal double Progress { get; private set; }
     internal event Action? Changed;
@@ -30,6 +32,7 @@ internal sealed class ReleaseUpdater(ReleaseClient client, CancellationToken lif
     {
         if (Busy || lifetime.IsCancellationRequested) return;
         Error = null;
+        FailedInstall = null;
         Set(UpdatePhase.Checking);
         try
         {
@@ -93,6 +96,7 @@ internal sealed class ReleaseUpdater(ReleaseClient client, CancellationToken lif
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            FailedInstall = release;
             Error = ex switch
             {
                 InvalidOperationException => ex.Message,

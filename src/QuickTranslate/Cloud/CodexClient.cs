@@ -47,7 +47,7 @@ internal sealed class CodexClient : ICodexClient
         new("本机 Codex 无法建立隔离的翻译会话，请更新 Codex CLI 后重试。");
 
     private async Task<T> Run<T>(Func<CancellationToken, Task<T>> action, int seconds,
-        CancellationToken token, bool login = false)
+        CancellationToken token, bool login = false, bool refresh = false)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token, shutdown.Token);
         var ct = timeout.Token;
@@ -57,6 +57,9 @@ internal sealed class CodexClient : ICodexClient
             timeout.CancelAfter(TimeSpan.FromSeconds(seconds));
             return await Task.Run(async () =>
             {
+                // Refreshing the catalog must also pick up newly installed CLI builds.
+                // The gate guarantees there is no active translation to interrupt.
+                if (refresh) Close();
                 await PrepareAsync(ct, login);
                 return await action(ct);
             }, ct).ConfigureAwait(false);
@@ -237,7 +240,7 @@ internal sealed class CodexClient : ICodexClient
                 if (string.IsNullOrEmpty(cursor)) return models.Values.ToArray();
             }
             throw Unsupported();
-        }, interactive ? 180 : 35, token, interactive);
+        }, interactive ? 180 : 35, token, interactive, refresh: true);
 
     public Task TranslateAsync(string model, ThinkingLevel level, string instructions, string source,
         Action<string> delta, CancellationToken token)

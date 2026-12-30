@@ -181,9 +181,9 @@ internal partial class DeepSeekSettings : Window
         bool showStatus = deepSeek && configured && !replacingKey;
         bool showEditor = deepSeek && !showStatus;
         // Switching engines adds or removes the key row, but leave a manually resized window alone.
-        if (Height is 412 or 464)
+        if (Height is 468 or 520)
         {
-            double desired = deepSeek ? 464 : 412;
+            double desired = deepSeek ? 520 : 468;
             if (Owner is { IsVisible: true } owner)
             {
                 var area = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(owner).Handle).WorkingArea;

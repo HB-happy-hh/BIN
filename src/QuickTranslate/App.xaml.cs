@@ -110,7 +110,7 @@ public partial class App : Application
             overlay.MoveDrag(pointer);
             if (released) overlay.EndDrag();
         };
-        input.EscapePressed += () => { if (updateWindow?.IsActive != true && !CodexConnectionDialog.IsOpen && !overlay.CloseMenus()) Dismiss(); };
+        input.EscapePressed += () => { if (!CodexConnectionDialog.IsOpen && !overlay.CloseMenus()) Dismiss(); };
         input.OutsideInput += () => { ModeTransition.Cancel(); overlay.CloseMenus(); ClearOffer(); };
         input.Selected += Probe;
         input.Pulse += CheckSource;
@@ -136,10 +136,10 @@ public partial class App : Application
         live = LiveXaml.StartLocal(home, overlay, chip);
         bool startPaused = resume?.Paused ?? e.Args.Contains("--paused");
         if (startPaused || !input.Enable(true)) SetPaused(true);
+        StartReleaseUpdates(cleanupToken);
         if (resume != null) RestoreDesktop(resume);
         else if (!e.Args.Contains("--tray") || (paused && !startPaused)) OpenHome();
         StartLocalUpdates();
-        StartReleaseUpdates(cleanupToken);
         if (preferences.IsCodex) _ = RestoreCodexAsync();
         else if (engines.Configured) _ = RefreshModelsAsync();
         if (e.Args.Contains("--deepseek-settings"))
@@ -201,6 +201,7 @@ public partial class App : Application
     private void ShowSettings(string? requested, SettingsReload? restore = null)
     {
         var dialog = settings = new DeepSeekSettings(engines, requested, preferences, paused) { Owner = home };
+        if (releases != null) BindUpdates(dialog, releases, ApplyRelease);
         if (restore != null)
         {
             dialog.Width = restore.Width;
@@ -311,7 +312,6 @@ public partial class App : Application
         var editor = new Home(service) { ClosingApp = true };
         var panel = new DeepSeekSettings(service, null);
         var view = new Overlay();
-        var updates = new UpdateWindow();
         try
         {
             var size = (double)editor.FindResource("TranslationFontSize");
@@ -336,6 +336,8 @@ public partial class App : Application
             resumed.RestoreReload(check.CaptureReload());
             if (resumed.Next("bank", options).Direct != "银行") return 5;
             if (!panel.CanReload(new(), false) || editor.ReloadBusy) return 6;
+            panel.Updates.Render(UpdatePhase.Downloading, null, .42, null);
+            if (panel.Updates.Meter.Value != .42 || !panel.CanReload(new(), false)) return 11;
             editor.Entry.Text = "draft";
             var snapshot = editor.CaptureReload();
             editor.Entry.Clear();
@@ -351,7 +353,7 @@ public partial class App : Application
             }
             return 0;
         }
-        finally { updates.Close(); view.Close(); panel.Close(); editor.Close(); }
+        finally { view.Close(); panel.Close(); editor.Close(); }
     }
 
     private void OpenHome()
@@ -610,7 +612,6 @@ public partial class App : Application
         StopLocalUpdates();
         live?.Dispose();
         lifetime.Cancel();
-        updateWindow?.Close();
         releases?.Dispose();
         settings?.CloseImmediately();
         listener?.Unregister(null);
