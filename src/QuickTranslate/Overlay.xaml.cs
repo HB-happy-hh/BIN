@@ -161,7 +161,7 @@ public partial class Overlay : Window
         }
         SetMiniMenu(MiniOutput, false);
         SetMiniMenu(MiniOriginal, true);
-        MiniOutput.TextChanged += (_, _) => LayoutMini();
+        MiniOutput.TextChanged += (_, _) => { if (!IsMiniOriginal) LayoutMini(); };
         foreach (FrameworkElement edge in ResizeFrame.Children) AttachDrag(edge);
         foreach (FrameworkElement edge in MiniResizeFrame.Children) AttachDrag(edge);
         IsVisibleChanged += (_, _) =>
@@ -962,7 +962,7 @@ public partial class Overlay : Window
         RetryButton.Visibility = Visibility.Collapsed;
         AlternateButton.Visibility = Detail.Visibility = Visibility.Collapsed;
         Detail.Text = "";
-        Output.Text = "";
+        Output.Text = MiniOutput.Text = "";
         Output.Visibility = Visibility.Collapsed;
         Status(TranslationEngines.WaitingMessage);
         Chip.Visibility = Visibility.Collapsed;
@@ -1031,14 +1031,18 @@ public partial class Overlay : Window
     internal void Append(string value)
     {
         if (value.Length == 0) return;
-        Message.Visibility = Visibility.Collapsed;
-        Output.Visibility = Visibility.Visible;
-        TranslationSelection.Update(Output, Output.Text + value, MiniOutput);
+        if (Message.Visibility != Visibility.Collapsed) Message.Visibility = Visibility.Collapsed;
+        if (Output.Visibility != Visibility.Visible) Output.Visibility = Visibility.Visible;
+        // A Text binding replaces the entire mini document on every update.
+        // Append the same delta to both so even a mid-stream switch is immediate.
+        TranslationSelection.Append(Output, value);
+        TranslationSelection.Append(MiniOutput, value);
     }
 
     internal void Finish(TranslationPlan plan)
     {
-        TranslationSelection.Finish(Output, plan.Direct, MiniOutput);
+        TranslationSelection.Finish(Output, plan.Direct);
+        TranslationSelection.Finish(MiniOutput, Output.Text);
         if (Output.Text.Length > 0) Output.Visibility = Visibility.Visible;
         Status("");
         CopyButton.IsEnabled = Output.Text.Length > 0;
@@ -1080,6 +1084,6 @@ public partial class Overlay : Window
         CloseMenus();
         MiniCard.Visibility = Card.Visibility = Visibility.Collapsed;
         ResetCopy();
-        Original.Text = Output.Text = Message.Text = Detail.Text = "";
+        Original.Text = Output.Text = MiniOutput.Text = Message.Text = Detail.Text = "";
     }
 }

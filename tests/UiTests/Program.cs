@@ -255,7 +255,22 @@ internal static partial class Program
         popup.OverlayContent.UpdateLayout();
         Check(text.VerticalOffset > 0 && InCard(footer) == location && text.SelectedText == fragment,
             "scrolling mini text should not move the actions or clear the selection");
+        double position = text.VerticalOffset;
+        int removed = 0;
+        void TrackReplacement(object sender, TextChangedEventArgs e)
+        {
+            foreach (var change in e.Changes) removed += change.RemovedLength;
+        }
+        text.TextChanged += TrackReplacement;
+        popup.Output.TextChanged += TrackReplacement;
+        popup.Append("接下来，");
+        popup.Append("请检查其他设备。");
+        popup.OverlayContent.UpdateLayout();
+        Check(removed == 0 && text.Text == popup.Output.Text && text.SelectedText == fragment &&
+            Math.Abs(text.VerticalOffset - position) < 1,
+            $"appending should keep the mini selection and reading position without replacing text, removed {removed} chars, scroll {position} -> {text.VerticalOffset}");
         popup.Reset();
+        Check(text.Text == "" && popup.Output.Text == "", "reset should clear both translation buffers");
         popup.Close();
     }
 
@@ -729,6 +744,7 @@ internal static partial class Program
         CheckMiniPlacement();
         CheckSelectionTransfer();
         CheckTranslationCompletion();
+        CheckStreamingBursts();
         CheckLiveXaml();
         CheckWindowReload();
         CheckDesktopShortcut();

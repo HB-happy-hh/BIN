@@ -1,5 +1,4 @@
 using System;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -105,35 +104,23 @@ internal sealed class SelectionTranslation
         using var work = new CancellationTokenSource();
         pending = work;
         var token = work.Token;
-        bool previewing = true;
-        void Post(Action update)
+        using var preview = new TranslationPreview(dispatcher, token, part =>
         {
-            void Apply()
-            {
-                if (previewing && pending == work && !token.IsCancellationRequested) update();
-            }
-            if (dispatcher.CheckAccess()) Apply();
-            else dispatcher.InvokeAsync(Apply);
-        }
+            if (home == null) overlay!.Append(part);
+            else home.Append(part);
+        });
         try
         {
             if (readContext != null) context = await readContext(token);
             token.ThrowIfCancellationRequested();
             var plan = session.Next(text, options, context);
             context = null;
-            // The SSE reader delivers the authoritative response. UI dispatcher
-            // updates are only a preview; they may lag or move between views.
-            var answer = new StringBuilder();
-            await engines.TranslateAsync(options, plan, text,
-                part =>
-                {
-                    answer.Append(part);
-                    Post(() => { if (home == null) overlay!.Append(part); else home.Append(part); });
-                },
-                msg => Post(() => { if (home == null) overlay!.Status(msg); else home.Message.Text = msg; }), token);
+            // TranslationEngines reports the waiting status synchronously, before
+            // the selected engine starts delivering fragments on a worker thread.
+            await engines.TranslateAsync(options, plan, text, preview.Receive,
+                msg => { if (home == null) overlay!.Status(msg); else home.Message.Text = msg; }, token);
             token.ThrowIfCancellationRequested();
-            previewing = false; // No late preview may overwrite the completed response.
-            var complete = session.Complete(plan, answer.ToString());
+            var complete = session.Complete(plan, preview.Complete());
             previousResult = null;
             if (home == null) overlay!.Finish(complete);
             else home.Finish(complete);
@@ -142,8 +129,8 @@ internal sealed class SelectionTranslation
         catch (InvalidOperationException ex)
         {
             if (token.IsCancellationRequested) return;
-            previewing = false;
             if (RestorePrevious(ex.Message)) return;
+            preview.FlushPartial();
             if (home == null) overlay!.Error(ex.Message);
             else home.Error(ex.Message);
         }

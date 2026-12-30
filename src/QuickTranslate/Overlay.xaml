@@ -357,7 +357,7 @@
                     <TextBlock x:Name="MiniMessage" Style="{StaticResource StatusText}" LineHeight="22" Text="{Binding Text, ElementName=Message}"
                                    Visibility="{Binding Visibility, ElementName=Message}" Foreground="{Binding Foreground, ElementName=Message}"/>
                         <TextBox x:Name="MiniOutput" Style="{StaticResource TranslationText}"
-                                 AutomationProperties.Name="迷你译文" Text="{Binding Text, ElementName=Output, Mode=OneWay}"
+                                 AutomationProperties.Name="迷你译文"
                                  Visibility="{Binding Visibility, ElementName=Output}"/>
                     </Grid>
                     <TextBox x:Name="MiniOriginal" Style="{StaticResource ReadingText}" Visibility="Collapsed"

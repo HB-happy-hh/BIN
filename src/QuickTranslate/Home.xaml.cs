@@ -180,8 +180,8 @@ public partial class Home : Window
 
     internal void Append(string delta)
     {
-        Message.Text = "";
-        TranslationSelection.Update(Result, Result.Text + delta);
+        if (Message.Text.Length > 0) Message.Text = "";
+        TranslationSelection.Append(Result, delta);
     }
 
     internal void Finish(TranslationPlan plan)
